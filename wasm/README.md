@@ -4,6 +4,16 @@
 
 This thin JavaScript binding runs the same Blood kernel as the native Maskstride library. The overlap entry point supports one pair of equal-size, flattened binary masks, up to 64 MiB each. Nonzero bytes are foreground. Empty foreground on both sides scores zero.
 
+## Install from npm
+
+```sh
+npm install maskstride@0.3.0
+```
+
+For the latest release, run `npm install maskstride`. See the [npm package](https://www.npmjs.com/package/maskstride) for published versions. To try the example below with Node.js 18+, save it as `example.mjs` and run `node example.mjs`.
+
+## Compare two masks
+
 ```js
 import { load } from "maskstride";
 const overlap = await load();

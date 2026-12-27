@@ -91,13 +91,19 @@ async function compare() {
   draw();
 }
 
-$("copy").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText($("sample").textContent);
-    $("copy").textContent = "Copied";
-    setTimeout(() => { $("copy").textContent = "Copy example"; }, 1800);
-  } catch { $("copy").textContent = "Select text to copy"; }
-};
+function copyExample(buttonId, exampleId) {
+  const button = $(buttonId);
+  const label = button.textContent;
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($(exampleId).textContent);
+      button.textContent = "Copied";
+      setTimeout(() => {button.textContent = label}, 1800);
+    } catch { button.textContent = "Select text to copy"; }
+  };
+}
+copyExample("copy", "sample");
+copyExample("copyJs", "sampleJs");
 lab().catch(() => {
   $("engine").textContent = "Unavailable";
   $("notice").textContent = "The demo needs a WebAssembly SIMD browser. See the source on GitHub.";
@@ -108,7 +114,7 @@ const commands = {
   pip: ["python -m pip install maskstride==0.3.0", "CPython 3.11+ · x86-64-v3"],
   win: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0-cp311-abi3-win_amd64.whl", "CPython 3.11+ · Windows x86-64-v3"],
   linux: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0-cp311-abi3-linux_x86_64.whl", "CPython 3.11+ · Ubuntu x86-64-v3"],
-  npm: ["npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0.tgz", "WebAssembly SIMD · Vision + IoU"],
+  npm: ["npm install maskstride@0.3.0", "Node.js 18+ · WebAssembly SIMD"],
   git: ["git clone https://github.com/Bloodstride-Labs/maskstride.git", "Build with Blood 0.0.25"]
 };
 const tabs = document.querySelectorAll("[data-install]");
