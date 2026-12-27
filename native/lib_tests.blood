@@ -1,0 +1,40 @@
+namespace maskstride
+
+test "reject short buffers and invalid dimensions" {
+    let pixels = Vec.filled<u8>(65, 1)
+    let short = Vec.filled<u64>(6, 0)
+    assert !pack(pixels, 1, 65, mut short)
+    assert !pack(pixels, 0, 65, mut short)
+    let s = Vec.filled<f64>(1, 0.0)
+    assert !pairwise(short, short, 1, 65, false, mut s)
+}
+
+test "zero padding separates rows and empty masks" {
+    let input = Vec.filled<u8>(260, 0)
+    input[64] = 255
+    input[65] = 1
+    let out = Vec.filled<u64>(18, 0)
+    assert pack(input, 2, 65, mut out)
+    assert out[0] == 2 && out[6] == 1 && out[7] == 1
+    let scores = Vec.filled<f64>(4, 0.5)
+    assert pairwise(out, out, 2, 65, false, mut scores)
+    assert scores[0] == 1.0 && scores[1] == 0.0 && scores[3] == 0.0
+}
+
+test "identical all-foreground masks have unit IoU" {
+    let input = Vec.filled<u8>(512, 9)
+    let out = Vec.filled<u64>(18, 0)
+    assert pack(input, 2, 128, mut out)
+    assert out[0] == 256 && out[9] == 256
+    let scores = Vec.filled<f64>(4, 0.0)
+    assert pairwise(out, out, 2, 128, false, mut scores)
+    assert scores[1] == 1.0
+}
+
+test "direct comparison handles mixed values and partial words" {
+    let a = Vec.filled<u8>(67, 2)
+    let b = Vec.filled<u8>(67, 1)
+    b[64] = 0
+    assert single(a, b, false) == 66.0 / 67.0
+    assert single(a, b, true) == 132.0 / 133.0
+}

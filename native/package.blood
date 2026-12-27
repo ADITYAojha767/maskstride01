@@ -1,0 +1,5 @@
+Package {
+    name: "maskstride"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["ms_pack", "ms_pairwise", "ms_single"] }
+}

@@ -1,0 +1,200 @@
+namespace maskstride
+
+// Each item has five u64 header fields (area, x0, x1, y0, y1), then
+// ceil(width / 64) words per row. X bounds count words, Y counts rows.
+// Bounds are half-open. Empty items have zero area and inverted bounds.
+priv const LIMIT: u64 = 2147483647
+
+@inline(always)
+priv fn block(data: [u8], pos: u64) -> u64 {
+    let lo = std.simd.u8x32.load_slice(data, pos)
+    let hi = std.simd.u8x32.load_slice(data, pos + 32)
+    let a = std.simd.boolx32.bitmask(lo != 0).to_u64()
+    let b = std.simd.boolx32.bitmask(hi != 0).to_u64()
+    a | (b << 32)
+}
+
+priv fn tail(data: [u8], pos: u64, left: u64) -> u64 {
+    let lo = std.simd.u8x32.load_tail(data, pos, 0)
+    let a = std.simd.boolx32.bitmask(lo != 0).to_u64()
+    if left <= 32 { return a & ((1 << left) - 1) }
+    let hi = std.simd.u8x32.load_tail(data, pos + 32, 0)
+    let b = std.simd.boolx32.bitmask(hi != 0).to_u64()
+    (a | (b << 32)) & ((1 << left) - 1)
+}
+
+/// Pack nonzero pixels from a row-major stack of equally sized masks.
+/// Returns false for invalid dimensions or any inconsistent buffer size.
+pub fn pack(data: [u8], h: u64, w: u64, mut dst: [u64]) -> bool {
+    if h == 0 || w == 0 || h > LIMIT || w > LIMIT { return false }
+    let size = h * w
+    let pitch = (w + 63) / 64
+    let stride = 5 + h * pitch
+    if data.len % size != 0 || dst.len % stride != 0 ||
+       data.len / size != dst.len / stride { return false }
+
+    for i in 0..(data.len / size) {
+        let base = i * stride
+        let area: u64 = 0
+        let x0 = pitch
+        let x1: u64 = 0
+        let y0 = h
+        let y1: u64 = 0
+        for y in 0..h {
+            let src = i * size + y * w
+            let out = base + 5 + y * pitch
+            let first = pitch
+            let last: u64 = 0
+            for x in 0..(w / 64) {
+                let bits = block(data, src + 64 * x)
+                dst[out + x] = bits
+                area += bits.popcount()
+                if bits != 0 {
+                    first = std.num.min(first, x)
+                    last = x + 1
+                }
+            }
+            if w % 64 != 0 {
+                let bits = tail(data, src + w - w % 64, w % 64)
+                dst[out + pitch - 1] = bits
+                area += bits.popcount()
+                if bits != 0 {
+                    first = std.num.min(first, pitch - 1)
+                    last = pitch
+                }
+            }
+            if last != 0 {
+                y0 = std.num.min(y0, y)
+                y1 = y + 1
+                x0 = std.num.min(x0, first)
+                x1 = std.num.max(x1, last)
+            }
+        }
+        dst[base] = area
+        dst[base + 1] = x0
+        dst[base + 2] = x1
+        dst[base + 3] = y0
+        dst[base + 4] = y1
+    }
+    true
+}
+
+@inline(always)
+priv fn overlap(a: [u64], b: [u64], start: u64, stop: u64) -> u64 {
+    let sum: u64 = 0
+    for k in start..stop {
+        sum += (a[k] & b[k]).popcount()
+    }
+    sum
+}
+
+priv fn intersect(a: [u64], b: [u64], pitch: u64) -> u64 {
+    let x0 = std.num.max(a[1], b[1])
+    let x1 = std.num.min(a[2], b[2])
+    let y0 = std.num.max(a[3], b[3])
+    let y1 = std.num.min(a[4], b[4])
+    if x0 >= x1 || y0 >= y1 { return 0 }
+    if x0 == 0 && x1 == pitch {
+        return overlap(a, b, 5 + y0 * pitch, 5 + y1 * pitch)
+    }
+    let count: u64 = 0
+    for y in y0..y1 {
+        let row = 5 + y * pitch
+        count += overlap(a, b, row + x0, row + x1)
+    }
+    count
+}
+
+priv fn valid(bufs: [u64], stride: u64, pitch: u64, h: u64, size: u64) -> bool {
+    if bufs.len % stride != 0 { return false }
+    for i in 0..(bufs.len / stride) {
+        let p = i * stride
+        if bufs[p] > size || bufs[p + 1] > pitch || bufs[p + 2] > pitch ||
+           bufs[p + 3] > h || bufs[p + 4] > h { return false }
+    }
+    true
+}
+
+/// Compute all pairwise IoU or Dice scores. Both empty gives zero.
+/// Buffers must be unmodified outputs of pack for these same dimensions.
+pub fn pairwise(a: [u64], b: [u64], h: u64, w: u64, dice: bool, mut scores: [f64]) -> bool {
+    if h == 0 || w == 0 || h > LIMIT || w > LIMIT { return false }
+    let pitch = (w + 63) / 64
+    let stride = 5 + h * pitch
+    if !valid(a, stride, pitch, h, w * h) || !valid(b, stride, pitch, h, w * h) { return false }
+    let m = a.len / stride
+    let n = b.len / stride
+    if m == 0 || n == 0 { return scores.len == 0 }
+    if scores.len % n != 0 || scores.len / n != m { return false }
+    for i in 0..m {
+        let left = a[i * stride..(i + 1) * stride]
+        for j in 0..n {
+            let right = b[j * stride..(j + 1) * stride]
+            let k = intersect(left, right, pitch)
+            let total = left[0] + right[0]
+            if k > left[0] || k > right[0] { return false }
+            scores[i * n + j] = if k == 0 { 0.0 } else if dice {
+                (2 * k).to_f64() / total.to_f64()
+            } else {
+                k.to_f64() / (total - k).to_f64()
+            }
+        }
+    }
+    true
+}
+
+@export("ms_pack")
+pub fn export_pack(data: [u8], h: u64, w: u64, mut dst: [u64]) -> i32 {
+    if pack(data, h, w, mut dst) { 1 } else { -1 }
+}
+
+@export("ms_pairwise")
+pub fn export_scores(a: [u64], b: [u64], h: u64, w: u64, mode: u32, mut scores: [f64]) -> i32 {
+    if mode <= 1 && pairwise(a, b, h, w, mode == 1, mut scores) { 1 } else { -1 }
+}
+
+test "odd width and noncanonical bytes" {
+    let pixels: Vec<u8> = [1, 2, 0, 4, 0, 0, 7, 0, 0, 0, 255, 0]
+    let packed = Vec.filled<u64>(14, 0)
+    assert pack(pixels, 2, 3, mut packed)
+    assert packed[0] == 3 && packed[5] == 3 && packed[6] == 1
+    assert packed[7] == 2 && packed[12] == 1 && packed[13] == 2
+    let s = Vec.filled<f64>(4, 0.0)
+    assert pairwise(packed, packed, 2, 3, false, mut s)
+    assert s[0] == 1.0 && s[3] == 1.0 && s[1] == 0.25 && s[2] == 0.25
+    assert pairwise(packed, packed, 2, 3, true, mut s)
+    assert s[1] == 0.4
+}
+
+// A one-off pair needs no reusable representation. Count the three sets
+// directly while each 64-pixel block is in registers.
+pub fn single(a: [u8], b: [u8], dice: bool) -> f64 {
+    if a.len != b.len || a.len == 0 || a.len > LIMIT * LIMIT { return -1.0 }
+    let same: u64 = 0
+    let either: u64 = 0
+    for k in 0..(a.len / 64) {
+        let x = block(a, k * 64)
+        let y = block(b, k * 64)
+        same += (x & y).popcount()
+        either += (x | y).popcount()
+    }
+    let rem = a.len % 64
+    if rem > 0 {
+        let x = tail(a, a.len - rem, rem)
+        let y = tail(b, b.len - rem, rem)
+        same += (x & y).popcount()
+        either += (x | y).popcount()
+    }
+    if same == 0 { return 0.0 }
+    if dice { return (same * 2).to_f64() / (same + either).to_f64() }
+    same.to_f64() / either.to_f64()
+}
+
+@export("ms_single")
+pub fn export_single(a: [u8], b: [u8], mode: u32, mut score: [f64]) -> i32 {
+    if mode > 1 || score.len != 1 { return -1 }
+    let value = single(a, b, mode == 1)
+    if value < 0.0 { return -1 }
+    score[0] = value
+    1
+}

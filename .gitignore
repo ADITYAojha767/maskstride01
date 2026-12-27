@@ -1,0 +1,17 @@
+__pycache__/
+.venv/
+*.dll
+*.pdb
+*.lib
+*.exp
+*.so
+*.dylib
+.vercel/
+*.egg-info/
+build/
+dist/
+*.zip
+*.pyc
+*.tmp
+.env*
+.blood/
