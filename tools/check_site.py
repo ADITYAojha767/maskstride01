@@ -52,7 +52,13 @@ assert raw["maskstride"] == vision["maskstride"] == version
 assert f"v{version}" in html
 assert f"pip install maskstride=={version}" in scripts
 assert f"https://pypi.org/project/maskstride/{version}/" in html
-assert scripts.count(f"/download/v{version}/maskstride-{version}") == 3
+npm_command = f"npm install maskstride@{version}"
+for content in (scripts, html, (root/"README.md").read_text(encoding="utf8"),
+                (root/"wasm/README.md").read_text(encoding="utf8")):
+    assert npm_command in content
+    assert "npm install https://github.com/Bloodstride-Labs/maskstride/" not in content
+assert "https://www.npmjs.com/package/maskstride" in html
+assert scripts.count(f"/download/v{version}/maskstride-{version}") == 2
 for case in vision["cases"]:
     assert f'value="{case}"' in html
 for unit in ("win_amd64", "linux_x86_64"):

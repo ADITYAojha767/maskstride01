@@ -14,15 +14,26 @@ Install [Maskstride 0.3.0 from PyPI](https://pypi.org/project/maskstride/0.3.0/)
 python -m pip install maskstride==0.3.0
 ```
 
-For JavaScript, install the WebAssembly package from [GitHub Releases](https://github.com/Bloodstride-Labs/maskstride/releases/tag/v0.3.0).
+For JavaScript, install [Maskstride on npm](https://www.npmjs.com/package/maskstride) with Node.js 18+ or a bundler targeting browsers with WebAssembly SIMD.
 
 ```sh
-npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0.tgz
+npm install maskstride@0.3.0
+```
+
+Use `npm install maskstride` to follow the latest release. Save this example as `example.mjs` and run `node example.mjs` to check an installation.
+
+```js
+import { load } from "maskstride";
+
+const overlap = await load();
+const a = Uint8Array.of(1, 1, 0, 0);
+const b = Uint8Array.of(0, 1, 1, 0);
+console.log(overlap(a, b));          // 0.3333333333333333
+console.log(overlap(a, b, "dice"));  // 0.5
 ```
 
 <details>
 <summary>Install Python wheels directly from the GitHub release</summary>
-
 
 ```sh
 # Windows x64
