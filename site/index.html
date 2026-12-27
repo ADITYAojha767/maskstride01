@@ -22,7 +22,7 @@
 <p class="tag"><i></i> Bloodstride Labs &nbsp; / &nbsp; v0.1.0</p>
 <h1>Mask overlap,<br><em>pixel by pixel.</em></h1>
 <p class="lead">Measure how closely segmentation masks match. Compute IoU and Dice on the CPU with a bit-packed kernel written in Blood.</p>
-<div class="switch"><button aria-pressed="true" data-install="pip">pip</button><button aria-pressed="false" data-install="npm">npm</button><button aria-pressed="false" data-install="git">Source</button></div>
+<div class="switch"><button aria-pressed="true" data-install="pip">Windows</button><button aria-pressed="false" data-install="linux">Linux</button><button aria-pressed="false" data-install="npm">npm</button><button aria-pressed="false" data-install="git">Source</button></div>
 <div class="command"><code id="install"></code><button id="clip" aria-label="Copy installation command">Copy</button></div>
 <p class="fine"><span id="support">Windows x64 · x86-64-v3</span> &nbsp; / &nbsp; <a href="#demo">Try the live demo ↓</a></p>
 </div><canvas id="flare" aria-hidden="true"></canvas></div></div>
@@ -49,7 +49,7 @@
 <p class="note">Windows x64 · Intel Core i5-13420H · 30 samples per method · Lower is better. <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/BENCHMARKS.md">Methods and limitations ↗</a> &nbsp; <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/results.json">Raw data ↗</a></p>
 </section>
 <section id="start"><div class="tag">03 &nbsp; / &nbsp; Quick start</div><h2>From pixels to scores.</h2>
-<p class="body">Use the Windows wheel with NumPy, try the <a href="https://github.com/Bloodstride-Labs/maskstride/tree/main/wasm">WebAssembly package</a> or <a href="https://github.com/Bloodstride-Labs/maskstride#build-from-source">build from source</a>. A nonzero byte marks a foreground pixel. Both masks must have the same height and width.</p>
+<p class="body">Use a Python wheel with NumPy, try the <a href="https://github.com/Bloodstride-Labs/maskstride/tree/main/wasm">WebAssembly package</a> or <a href="https://github.com/Bloodstride-Labs/maskstride#build-from-source">build from source</a>. A nonzero byte marks a foreground pixel. Both masks must have the same height and width.</p>
 <div class="snippet"><div class="demohead"><b>Python · NumPy</b><button id="copy">Copy example</button></div><pre><code id="sample"><span>import</span> numpy <span>as</span> np
 <span>import</span> maskstride <span>as</span> ms
 

@@ -8,10 +8,13 @@
 
 ## Try it
 
-Install from the GitHub release. The Python wheel targets 64-bit Windows on x86-64-v3 CPUs with Python 3.10 or later. The npm archive uses WebAssembly SIMD and exposes single-pair scores. See [the JavaScript example](wasm/README.md).
+Install from the GitHub release. Both Python wheels require an x86-64-v3 CPU and 64-bit Python 3.10 or later. The Linux wheel was built and tested on Ubuntu 24.04 and makes no manylinux compatibility claim. The npm archive uses WebAssembly SIMD and exposes single-pair scores. See [the JavaScript example](wasm/README.md).
 
 ```sh
+# Windows
 python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0-py3-none-win_amd64.whl
+# Linux
+python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0-py3-none-linux_x86_64.whl
 ```
 
 ```sh
