@@ -1,0 +1,55 @@
+# Camera, video and contours
+
+This guide describes the 0.3.0 candidate. Build this branch with Python 3.12, Blood 0.0.25 and the dependencies in `requirements.txt`. The published 0.2.0 package predates these features.
+
+## Run a video through the library
+
+```sh
+python process_video.py --pattern --limit 120 --output outlines.mp4
+python process_video.py --input outlines.mp4 --mode mask --codec FFV1 --output masks.mkv
+python process_video.py --list-cameras
+python process_video.py --camera 0 --limit 150 --output capture.mp4
+```
+
+The first two commands require no camera. The last one opens a physical or virtual video device and writes a local recording. Choose an available index and a fresh output path. Camera sessions require a frame limit in the CLI. Stop with Ctrl+C. The writer flushes buffered packets on context exit. Use `python -m maskstride.process_video` in place of `python process_video.py` after installing the candidate wheel.
+
+Modes are `gray` (luminance), `mask` (Otsu and 3 × 3 opening) and `outline` (the same processing followed by external contour tracing and drawing). The default outline area cutoff is 16 square pixels. Use `--min-area` to adjust. This is per-frame segmentation. It does not assign identities to moving objects.
+
+## Read, transform and write
+
+```python
+import maskstride as ms
+
+with ms.VideoCapture("input.mp4") as source:
+    width = int(source.get(ms.CAP_PROP_FRAME_WIDTH))
+    height = int(source.get(ms.CAP_PROP_FRAME_HEIGHT))
+    fps = source.get(ms.CAP_PROP_FPS) or 30
+    with ms.VideoWriter("result.mkv", "FFV1", fps, (width, height)) as writer:
+        for frame in source:
+            gray = ms.cvtColor(frame, ms.COLOR_BGR2GRAY)
+            _, mask = ms.threshold(gray, 0, 255, ms.THRESH_OTSU)
+            curves, hierarchy = ms.findContours(mask, ms.RETR_EXTERNAL, ms.CHAIN_APPROX_SIMPLE)
+            ms.drawContours(frame, curves, -1, (0, 80, 255))
+            writer.write(frame)
+```
+
+Use `ms.VideoCapture.test_pattern(size=(320, 240), fps=25, frames=30)` for a finite generated feed. The Python adapter uses [PyAV](https://pyav.org/docs/stable/api/_globals.html) for FFmpeg capture, decoding and encoding. The image operations and tracing run in Blood. OpenCV is only a test and benchmark dependency.
+
+- **Devices.** `ms.listCameras()` enumerates inputs. `ms.VideoCapture(0)` or `ms.VideoCapture.camera(0, size=(640, 480), fps=30)` explicitly opens a device. Windows also accepts a DirectShow friendly name via `.camera("Name")`. Use PyAV 19.1+ for Windows enumeration. Linux uses V4L2, macOS uses AVFoundation. Device support, formats, rates, drivers and permissions depend on the host and its [FFmpeg build](https://ffmpeg.org/ffmpeg-devices.html). Enumeration does not establish that the camera can deliver frames.
+- **Reading.** Only local file paths and explicit camera inputs are accepted. Frames are H × W × 3 uint8 BGR arrays. `read()` returns `(True, frame)` or `(False, None)`. Inspect `last_error` to distinguish a decoding error from EOF. The iterator raises on decoding errors. Separate `grab()` and `retrieve()` calls are supported. `release()` is idempotent. Use a context manager for deterministic cleanup.
+- **Position.** Width, height, FPS, frame count, current frame number and time in milliseconds are available via `get()`. Unknown values return zero. Frame counts inferred from duration may be approximate. `set(ms.CAP_PROP_POS_FRAMES, n)` positions a local file by decoding forward, reopening for a backward move. This is linear in the distance replayed. A live source cannot seek.
+- **Writing.** Output is constant-rate video without audio. Provide `--fps` if the rate is unknown. Use FFV1 with Matroska for pixel-exact masks. MJPG with AVI, mp4v with MP4 and avc1/H264 with MP4 are lossy and require even dimensions here. Encoder availability varies. Fresh paths are required unless the Python caller explicitly passes `overwrite=True`. Device reads may block while waiting for the next frame.
+- **Browser preview.** Select a local compatible video or explicitly start the camera. Preview frames have a maximum side of 640 pixels at up to 12 samples per second. Browser camera access requires HTTPS or localhost. Stop closes tracks and revokes object URLs. Hiding the tab ends camera capture. The contour overlay leaves the downloadable binary mask unchanged. There is no video upload, audio capture or browser recording.
+
+## Contour semantics
+
+`findContours(mask, mode, method, offset=(dx, dy))` expects a single-channel uint8 image. Every nonzero pixel is foreground. It leaves the input intact. The return value is a tuple of int32 contours in (N, 1, 2) layout and a (1, count, 4) hierarchy. An empty image foreground returns `((), None)`. Indexes are next sibling, previous sibling, first child and parent, with −1 for absent links.
+
+| Operation | Supported behavior |
+| --- | --- |
+| Retrieval | `RETR_EXTERNAL` selects outermost shapes. `RETR_LIST` flattens all curves. `RETR_CCOMP` gives a two-level hierarchy. `RETR_TREE` preserves nesting. |
+| Approximation | `CHAIN_APPROX_NONE` emits the boundary walk. `CHAIN_APPROX_SIMPLE` removes intermediate horizontal, vertical and diagonal points. |
+| Geometry | `contourArea(curve, oriented=False)` measures polygon area through pixel centers. Use `countNonZero` for actual pixel counts. `arcLength(curve, closed)` uses Euclidean distances. `boundingRect` accepts int32 contours or a uint8 mask. |
+| Drawing | `drawContours(image, curves, index, color, thickness=1)` draws 8-connected, one-pixel outlines in place. Use a negative index for all. Input points must lie inside the image. Filled polygons, clipping and antialiasing are outside this API. |
+
+The tracer follows directed boundary edges, preferring diagonal foreground at a four-edge junction. A scan tracks containment at vertical crossings. Iterative preorder traversal avoids recursion on nested islands. The native implementation uses two 32-bit edge marks per input pixel plus storage proportional to the traced outline. Input size is capped at 268,435,455 pixels in the native adapter and 4,194,304 in the WebAssembly adapter. Extremely fragmented images can require substantial memory. The supported subset follows the [OpenCV hierarchy convention](https://docs.opencv.org/4.x/d9/d8b/tutorial_py_contours_hierarchy.html).

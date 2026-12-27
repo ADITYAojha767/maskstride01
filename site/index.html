@@ -20,30 +20,39 @@
 </div></header>
 <main>
 <div class="top"><div class="wrap"><div class="pitch">
-<p class="tag"><i></i> Bloodstride Labs &nbsp; / &nbsp; v0.2.0</p>
+<p class="tag"><i></i> Bloodstride Labs &nbsp; / &nbsp; v0.3.0 preview</p>
 <h1>Mask overlap,<br><em>pixel by pixel.</em></h1>
 <p class="lead">Turn images into masks, locate objects and measure overlap. Run the same Blood kernels in Python and in your browser.</p>
+<p class="fine">Stable downloads · v0.2.0 · Video and contours are in the preview.</p>
 <div class="switch"><button aria-pressed="true" data-install="pip">Windows</button><button aria-pressed="false" data-install="linux">Linux</button><button aria-pressed="false" data-install="npm">npm</button><button aria-pressed="false" data-install="git">Source</button></div>
 <div class="command"><code id="install"></code><button id="clip" aria-label="Copy installation command">Copy</button></div>
-<p class="fine"><span id="support">Windows x64 · x86-64-v3</span> &nbsp; / &nbsp; <a href="#vision">Try your own image ↓</a></p>
+<p class="fine"><span id="support">Windows x64 · x86-64-v3</span> &nbsp; / &nbsp; <a href="#vision">Try your own media ↓</a></p>
 </div><canvas id="flare" aria-hidden="true"></canvas><button type="button" id="motion" aria-label="Pause motion">Ⅱ Pause motion</button></div></div>
 <div class="wrap">
 <section id="vision" class="slice">
-<div class="tag">01 &nbsp; / &nbsp; Image lab</div><h2>Find objects in an image.</h2>
-<p class="detail">Pick a photo or try the sample. Blood separates light and dark pixels, cleans the mask and counts connected regions. Everything runs on your device.</p>
+<div class="tag">01 &nbsp; / &nbsp; Image lab</div><h2>Trace objects frame by frame.</h2>
+<p class="detail">Choose a photo or video, try the sample, or start a camera preview. Blood cleans the mask, labels connected regions and traces their edges locally. No media is uploaded.</p>
 <div class="photoLab">
 <div class="photos">
 <figure><figcaption id="photoName">Input</figcaption><canvas id="sourceImage" width="640" height="400" aria-label="Source photograph"></canvas></figure>
-<figure><figcaption>Binary mask</figcaption><canvas id="outputMask" width="640" height="400" aria-label="Computed foreground mask"></canvas></figure>
+<figure><figcaption id="maskTitle">Binary mask</figcaption><canvas id="outputMask" width="640" height="400" aria-label="Computed foreground mask"></canvas></figure>
 </div>
 <fieldset id="labControls" disabled>
 <legend>Segmentation settings</legend>
+<div class="photoControls sources">
+<label class="pick">Choose video<input type="file" id="pickVideo" accept="video/mp4,video/webm,video/ogg,video/quicktime"></label>
+<button type="button" id="camera">Start camera</button>
+<button type="button" id="videoPlay" disabled>Pause video</button>
+<button type="button" id="endStream" disabled>Stop</button>
+<span id="inputStatus" role="status">Sample · Camera off</span>
+</div>
 <div class="photoControls">
 <label class="pick">Choose image<input type="file" id="pickImage" accept="image/png,image/jpeg,image/webp"></label>
 <button id="restore" type="button">Reset sample</button>
 <label><input type="checkbox" id="autoCut" checked> Auto threshold</label>
 <label><input type="checkbox" id="invertMask"> Invert</label>
 <label><input type="checkbox" id="cleanMask" checked> Clean 3 × 3</label>
+<label><input type="checkbox" id="showContours"> Contours</label>
 <button type="button" id="saveMask" disabled>Download PNG ↓</button>
 </div>
 <div class="photoSlider"><label for="cutoff">Threshold</label><input type="range" id="cutoff" min="0" max="255" value="128"><output id="chosen" for="cutoff">128</output></div>
@@ -51,7 +60,7 @@
 <div class="readouts"><div>Regions<strong id="objectCount">—</strong></div><div>Foreground pixels<strong id="area">—</strong></div><div>Bounding box<strong id="box">—</strong></div></div>
 <p id="photoNote" role="status">Loading the image kernel…</p>
 </div>
-<p class="fine">JPEG, PNG or WebP up to 16 MiB. The longest side is capped at 1,280 pixels. Counts and downloads use the displayed resolution. <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/docs/vision.md">Use the Python API ↗</a></p>
+<p class="fine">JPEG, PNG or WebP up to 16 MiB. Images are limited to 1,280 pixels on the longest side. Video previews sample up to 640 pixels at 12 fps. Camera access is opt-in and video only. Stop ends capture. PNG downloads contain the current binary mask. <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/docs/vision.md">Use the Python API ↗</a></p>
 </section>
 <section class="slice feature" id="demo"><div><div class="tag">02 &nbsp; / &nbsp; Overlap demo</div><h2>Where do the<br>masks agree?</h2><p class="detail">The ivory pixels belong to both masks. Move the prediction to see how intersection over union and Dice change. At zero offset both scores reach one.</p><p class="fine">Computed by the <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/native/lib.blood">Blood kernel</a> in your browser.</p></div>
 <div class="demo">
@@ -65,7 +74,7 @@
 </section>
 <section class="bench" id="bench">
 <div class="tag">03 &nbsp; / &nbsp; Performance</div>
-<h2>Compare the same masks.</h2><p class="body">Maskstride 0.1.0 timings for a complete IoU matrix, including the Python call. Switch workloads to see where the trade-offs change.</p>
+<h2>Compare the same masks.</h2><p class="body">Maskstride 0.3.0 candidate timings for a complete IoU matrix, including the Python call. Switch workloads to see where the trade-offs change.</p>
 <div class="inputs"><label>Workload<select id="workload"><option>COCO8-Seg</option><option value="Single">Single pair</option><option value="Objects">16 × 16 objects</option><option value="Crowded">32 × 32 objects</option><option value="Noise">Dense noise</option></select></label>
 <label>Preparation<select id="mode"><option value="raw">Both inputs raw</option><option value="prepared">Both inputs prepared</option><option value="tracking">One input prepared</option></select></label>
 <label>Statistic<select id="stat"><option value="0">Median</option><option value="1">95th percentile</option></select></label></div>
@@ -74,7 +83,7 @@
 <p class="note" id="detail"></p>
 <p class="note">Windows x64 · Intel Core i5-13420H · 30 samples per method · Lower is better. <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/BENCHMARKS.md">Methods and limitations ↗</a> &nbsp; <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/results.json">Raw data ↗</a></p>
 </section>
-<aside class="visionResults"><strong>Image processing in v0.2.0</strong><p>Across eight photos, grayscale conversion, Otsu thresholding, opening and connected-component statistics took 86.73 ms with Maskstride and 55.95 ms with OpenCV. OpenCV won this test. <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/docs/vision.md#measurements">View the method ↗</a></p></aside>
+<aside class="visionResults"><strong>Image processing in the v0.3.0 candidate</strong><p>Across eight photos, grayscale conversion, Otsu thresholding, opening and connected-component statistics took 36.32 ms with Maskstride and 47.16 ms with OpenCV (100-run medians). OpenCV had lower p95 latency for thresholding alone. <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/docs/vision.md#measurements">View the method ↗</a></p></aside>
 <section id="start"><div class="tag">04 &nbsp; / &nbsp; Quick start</div><h2>From pixels to scores.</h2>
 <p class="body">Use a Python wheel with NumPy, try the <a href="https://github.com/Bloodstride-Labs/maskstride/tree/main/wasm">WebAssembly package</a> or <a href="https://github.com/Bloodstride-Labs/maskstride#build-from-source">build from source</a>. A nonzero byte marks a foreground pixel. Both masks must have the same height and width.</p>
 <div class="snippet"><div class="demohead"><b>Python · NumPy</b><button id="copy">Copy example</button></div><pre><code id="sample"><span>import</span> numpy <span>as</span> np

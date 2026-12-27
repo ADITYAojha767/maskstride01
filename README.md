@@ -4,7 +4,30 @@
 
 **Maskstride is a computer vision library written in Blood.** Select colors, segment images, clean binary masks, label connected components, and score entire batches with IoU and Dice. The Python interface accepts NumPy arrays. The same Blood code runs in the browser through WebAssembly.
 
-## Try it
+## 0.3.0 candidate
+
+Build this branch to use [camera capture, file processing and contours](docs/video-and-contours.md). The public downloads below remain at 0.2.0 until release.
+
+```sh
+python -m pip install -r requirements.txt
+python build.py
+python process_video.py --pattern --limit 120 --output outlines.mp4
+```
+
+```python
+import maskstride as ms
+
+with ms.VideoCapture("outlines.mp4") as video:
+    for frame in video:
+        gray = ms.cvtColor(frame, ms.COLOR_BGR2GRAY)
+        _, mask = ms.threshold(gray, 0, 255, ms.THRESH_OTSU)
+        curves, hierarchy = ms.findContours(mask, ms.RETR_EXTERNAL, ms.CHAIN_APPROX_SIMPLE)
+        print([ms.contourArea(c) for c in curves])
+```
+
+For camera input, enumerate devices with `python process_video.py --list-cameras`. Opening a camera is explicit. PyAV supplies FFmpeg I/O, and Blood performs the image processing, contour tracing and geometry. The browser preview processes local video and optional camera frames on device.
+
+## Try the published 0.2.0 release
 
 Install from the GitHub release. Both Python wheels require an x86-64-v3 CPU and 64-bit Python 3.10 or later. The Linux wheel was built and tested on Ubuntu 24.04 and makes no manylinux compatibility claim. The npm archive uses WebAssembly SIMD and exposes image processing and single-pair scores. See [the JavaScript example](wasm/README.md).
 
@@ -70,22 +93,19 @@ for start, rows in ms.blocks(previous, current, rows=1):
 
 ## Performance
 
-**Image processing in 0.2.0.** On eight COCO8-Seg photographs the complete grayscale, Otsu, opening and connected-region pipeline took 86.73 ms in Maskstride and 55.95 ms in OpenCV. [Reproduce the comparison](docs/vision.md#measurements).
+The candidate had lower median latency than OpenCV in all 18 existing CPU comparisons on one Intel Core i5-13420H laptop. The narrowest difference was 3.9% lower median latency for binary thresholding. OpenCV had the better p95 for that case. These are local workflow measurements, not a general ranking of the libraries.
 
-### Mask overlap measurements from 0.1.0
+| Workload | Maskstride | OpenCV |
+| --- | ---: | ---: |
+| Foreground count and box, eight masks | 0.442 ms | 0.708 ms |
+| Binary threshold, eight masks | 0.369 ms | 0.384 ms |
+| Full segmentation pipeline, eight photos | 36.32 ms | 47.16 ms |
+| One 128 × 128 pair including packing | 53.55 µs | 89.30 µs |
+| 184 comparisons across eight scenes including packing | 9.15 ms | 42.51 ms |
 
-On an Intel Core i5-13420H with Windows, the raw-input benchmark scored 184 pairs across eight COCO8-Seg scenes. It uses real labels and synthetic shifts. Times are medians of 30 samples and include preparation.
+[All 15 overlap comparisons](BENCHMARKS.md) · [Three image workflows](docs/vision.md#measurements) · [Raw overlap samples](results.json) · [Raw image samples](vision-results.json)
 
-| Workflow | Median |
-| --- | ---: |
-| Maskstride | **4.125 ms** |
-| OpenCV | 15.994 ms |
-| ultrafast-pycocotools (Rust) | 36.034 ms |
-| NumPy packed | 43.455 ms |
-| pycocotools | 47.946 ms |
-| NumPy | 70.707 ms |
-
-For one raw 128 × 128 pair, OpenCV won. For prepared batches the advantage over run-length encoding can be much smaller. See [all 15 workloads, p95 and limitations](BENCHMARKS.md) and [raw timings](results.json). These numbers compare specific APIs on one laptop.
+The Rust package ultrafast-pycocotools won the prepared 32 × 32 object comparison. Camera and video throughput are outside these benchmark claims.
 
 ## Build from source
 
@@ -97,7 +117,7 @@ python build.py
 python -m unittest -v
 ```
 
-The build runs Blood check, lint and tests, then produces a shared library beside the adapter. Blood users can call `pack`, `single` and `pairwise` in the [native package](native/lib.blood) directly. C callers can use the [generated header](maskstride.h). The foreign interface returns 1 for success, -1 for invalid inputs and 0 for a trapped call. Never consume an output after a failed call.
+The build runs Blood check, lint and tests, then produces a shared library beside the adapter. The optimized CPython 3.11+ path also builds a small C buffer adapter from Python development headers. All kernels are in Blood. Set MASKSTRIDE_CTYPES=1 to exercise the ctypes path. For differential tests, install the additional packages in bench-requirements.txt. Blood users can call `pack`, `single` and `pairwise` in the [native package](native/lib.blood) directly. C callers can use the [generated header](maskstride.h). The foreign interface reserves 0 for traps and negative results for errors. Most calls return 1 on success. Labeling returns the label count and thresholding returns the cutoff plus one. Contour status 2 requests larger buffers using the two returned sizes. Do not consume partial image results.
 
 For the interactive example, use LLVM with wasm-ld on PATH, Node.js for the smoke check and a WebAssembly SIMD browser.
 
@@ -106,6 +126,7 @@ cd native
 blood build maskstride --target wasm32-unknown-unknown --emit cdylib -o ../site/maskstride.wasm
 cd ..
 node verify_wasm.js
+node wasm/test.mjs
 python -m http.server 8000 --directory site
 ```
 

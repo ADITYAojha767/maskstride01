@@ -28,3 +28,10 @@
 .visionResults{padding:24px;margin:32px 0 0;background:#211316;border-left:3px solid #ff4934;color:#e4cbc6}
 .visionResults strong{color:#fff3e6}.visionResults a{text-decoration:underline;color:#ff887a}
 @media(max-width:710px){.photoControls{gap:14px}.photos figcaption{padding:12px;font-size:12px}.readouts{gap:16px}.readouts,#labControls{padding:16px}#photoNote{padding:0 16px 14px}.photoSlider{gap:8px}#saveMask{margin-left:0}.switch{gap:14px}.switch button{font-size:13px}}
+
+.sources{margin-bottom:16px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.sources .pick{background:#4d2423;border:1px solid #82403c}
+.sources button:disabled{cursor:default;opacity:.5}
+#inputStatus{font:12px/1.6 var(--type);color:#e6c1b5}
+#inputStatus[data-live=true]{color:#ff967e;font-weight:700}
+#endStream:not(:disabled){border-color:#ff5036;color:#ff9e85}
