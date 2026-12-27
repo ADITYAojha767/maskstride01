@@ -37,6 +37,8 @@ console.log(overlap(a, b, "dice"));  // 0.5
 
 ```sh
 # Windows x64
+
+[![Star maskstride on GitHub](https://img.shields.io/github/stars/Bloodstride-Labs/maskstride?style=flat&label=Star%20on%20GitHub&color=ef4b37)](https://github.com/Bloodstride-Labs/maskstride)
 python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0-cp311-abi3-win_amd64.whl
 
 # Linux x64
@@ -167,3 +169,7 @@ Open http://localhost:8000. The static site uses no upload service. All demo inp
 [Report a reproducible problem](https://github.com/Bloodstride-Labs/maskstride/issues) or [share benchmark results](CONTRIBUTING.md). Hardware diversity and realistic mask batches are particularly useful. [Bloodstride Labs](https://bloodstride-labs.vercel.app) also maintains a [research roadmap](https://github.com/Bloodstride-Labs/.github/blob/main/PROJECTS.md).
 
 [MIT](LICENSE) · Harshit Gupta · [Blood runtime license](site/BLOOD-LICENSE.txt)
+
+## More from Bloodstride Labs
+
+If Maskstride helps your work, [star the repository](https://github.com/Bloodstride-Labs/maskstride) to find it again. [Explore the other tools](https://bloodstride-labs.vercel.app/#projects) or [follow Bloodstride Labs](https://github.com/Bloodstride-Labs) for new projects.
