@@ -50,6 +50,8 @@ scripts = (site/"app.js").read_text(encoding="utf8")
 version = json.loads((root/"wasm/package.json").read_text())["version"]
 assert raw["maskstride"] == vision["maskstride"] == version
 assert f"v{version}" in html
+assert f"pip install maskstride=={version}" in scripts
+assert f"https://pypi.org/project/maskstride/{version}/" in html
 assert scripts.count(f"/download/v{version}/maskstride-{version}") == 3
 for case in vision["cases"]:
     assert f'value="{case}"' in html

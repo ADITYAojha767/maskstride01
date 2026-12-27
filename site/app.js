@@ -105,7 +105,8 @@ lab().catch(() => {
 compare().catch(() => { $("caption").textContent = "Could not load results. See the raw data below."; });
 
 const commands = {
-  pip: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0-cp311-abi3-win_amd64.whl", "CPython 3.11+ · Windows x86-64-v3"],
+  pip: ["python -m pip install maskstride==0.3.0", "CPython 3.11+ · x86-64-v3"],
+  win: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0-cp311-abi3-win_amd64.whl", "CPython 3.11+ · Windows x86-64-v3"],
   linux: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0-cp311-abi3-linux_x86_64.whl", "CPython 3.11+ · Ubuntu x86-64-v3"],
   npm: ["npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0.tgz", "WebAssembly SIMD · Vision + IoU"],
   git: ["git clone https://github.com/Bloodstride-Labs/maskstride.git", "Build with Blood 0.0.25"]

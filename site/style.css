@@ -42,3 +42,5 @@
 .resultsBand b{display:block;font:700 clamp(32px,4vw,56px)/1.1 Space,Arial,sans-serif;color:#ff6246;letter-spacing:-.06em}
 .resultsBand span{display:block;color:#cebbb8;font-size:15px;margin-top:10px}
 @media(max-width:680px){.resultsBand{display:block}.resultsBand div{display:grid;grid-template-columns:42% 1fr;align-items:center;padding:15px 0;gap:7px}.resultsBand b{font-size:clamp(23px,6.2vw,33px)}.resultsBand span{font-size:12px;margin:0}}
+
+.switch{flex-wrap:wrap}@media(max-width:440px){.switch{gap:12px}.switch button{font-size:12px}}
