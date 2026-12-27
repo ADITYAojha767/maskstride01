@@ -53,3 +53,27 @@ Use `ms.VideoCapture.test_pattern(size=(320, 240), fps=25, frames=30)` for a fin
 | Drawing | `drawContours(image, curves, index, color, thickness=1)` draws 8-connected, one-pixel outlines in place. Use a negative index for all. Input points must lie inside the image. Filled polygons, clipping and antialiasing are outside this API. |
 
 The tracer follows directed boundary edges, preferring diagonal foreground at a four-edge junction. A scan tracks containment at vertical crossings. Iterative preorder traversal avoids recursion on nested islands. The native implementation uses two 32-bit edge marks per input pixel plus storage proportional to the traced outline. Input size is capped at 268,435,455 pixels in the native adapter and 4,194,304 in the WebAssembly adapter. Extremely fragmented images can require substantial memory. The supported subset follows the [OpenCV hierarchy convention](https://docs.opencv.org/4.x/d9/d8b/tutorial_py_contours_hierarchy.html).
+
+### Drawing contours from a crop onto the full image
+
+NumPy slices are indexed as `[row_start:row_stop, col_start:col_stop]`, while `offset=(dx, dy)` uses `(x, y)` column-then-row order. Pass the crop origin `(x, y)` so returned contours map directly back to full-image coordinates:
+
+```python
+import numpy as np
+import maskstride as ms
+
+mask = np.zeros((12, 16), dtype=np.uint8)
+mask[4:7, 6:10] = 255
+
+# Crop starts at x = 4 (col), y = 3 (row)
+crop = mask[3:9, 4:12]
+curves, _ = ms.findContours(crop, ms.RETR_EXTERNAL, ms.CHAIN_APPROX_SIMPLE, offset=(4, 3))
+
+rect = ms.boundingRect(curves[0])  # (6, 4, 4, 3) in full-image coordinates
+canvas = np.zeros((12, 16, 3), dtype=np.uint8)
+ms.drawContours(canvas, curves, -1, (0, 255, 0), thickness=1)
+assert rect == (6, 4, 4, 3)
+assert tuple(canvas[4, 6]) == (0, 255, 0)
+```
+
+The contour already contains the full-image coordinates. Adding the crop origin again would shift the outline four columns right and three rows down.

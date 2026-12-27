@@ -92,6 +92,20 @@ class Media(unittest.TestCase):
                                                 {"video_size":"320x240", "framerate":"30"})
                 self.assertFalse(cap.set(ms.CAP_PROP_POS_FRAMES, 0))
 
+    def test_outline_area_validation(self):
+        with ms.VideoCapture.test_pattern((96, 64), 12, 3) as cap:
+            for invalid in (float("nan"), float("inf"), float("-inf")):
+                with self.subTest(area=invalid):
+                    dest = self.folder / "invalid.mkv"
+                    with self.assertRaises(ValueError):
+                        process_video.process(cap, dest, min_area=invalid, limit=1, codec="FFV1")
+                    self.assertFalse(dest.exists())
+            for cutoff in (0, 0.5):
+                dest = self.folder / f"area-{cutoff}.mkv"
+                result = process_video.process(cap, dest, min_area=cutoff, limit=1, codec="FFV1")
+                self.assertEqual(result["frames"], 1)
+                self.assertTrue(dest.is_file())
+
     def test_invalid(self):
         missing = ms.VideoCapture(self.folder / "missing.mp4")
         self.assertFalse(missing.isOpened())
