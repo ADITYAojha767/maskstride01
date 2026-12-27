@@ -36,14 +36,43 @@ Version: {version}
 Summary: Computer vision and mask overlap in Blood for x86-64-v3 CPUs
 Author: Harshit Gupta
 License-Expression: MIT
+Project-URL: Homepage, https://maskstride.vercel.app/
 Project-URL: Source, https://github.com/Bloodstride-Labs/maskstride
+Project-URL: Issues, https://github.com/Bloodstride-Labs/maskstride/issues
+Project-URL: Documentation, https://github.com/Bloodstride-Labs/maskstride/tree/v{version}#readme
+Keywords: segmentation,computer-vision,contours,mask,iou,blood,video
 Requires-Python: >=3.11
 Requires-Dist: numpy>=1.26
 Requires-Dist: Pillow>=11
 Requires-Dist: av>=16
 Description-Content-Type: text/markdown
 
-Requires an x86-64-v3 CPU (including AVX2). See the repository for benchmarks and examples.
+# Maskstride {version}
+
+Find connected regions in images and video, trace contours, and compute pairwise
+IoU and Dice scores with a native Blood kernel and a NumPy interface.
+
+**Platform requirements** · CPython 3.11+ and an x86-64-v3 processor, including
+AVX2. Use Python 3.12+ for current camera device enumeration. Installations on
+older CPUs are unsupported.
+
+```python
+import numpy as np
+import maskstride as ms
+
+mask = np.zeros((48, 64), dtype=np.uint8)
+mask[8:20, 12:32] = 255
+curves, hierarchy = ms.findContours(mask, ms.RETR_EXTERNAL)
+print(ms.boundingRect(curves[0]))  # (12, 8, 20, 12)
+print(ms.countNonZero(mask))       # 240
+```
+
+Try the camera-free demo with `python -m maskstride.process_video --pattern --output outlines.mp4`.
+The video adapter uses FFmpeg via PyAV. Pillow handles image codecs.
+
+[Image lab](https://maskstride.vercel.app/#vision) ·
+[Video and contours](https://github.com/Bloodstride-Labs/maskstride/blob/v{version}/docs/video-and-contours.md) ·
+[CPU benchmarks](https://github.com/Bloodstride-Labs/maskstride/blob/v{version}/BENCHMARKS.md)
 """, encoding="utf8")
     (meta / "WHEEL").write_text(f"""Wheel-Version: 1.0
 Generator: maskstride

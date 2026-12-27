@@ -23,7 +23,7 @@ jobs:
           echo "0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84  $RUNNER_TEMP/blood.tgz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/blood.tgz" -C "$RUNNER_TEMP/blood"
           find "$RUNNER_TEMP/blood" -name blood -type f -printf '%h\n' >> "$GITHUB_PATH"
-          python -m pip install -r requirements.txt wheel opencv-python-headless==5.1.0.95
+          python -m pip install -r requirements.txt wheel auditwheel patchelf twine opencv-python-headless==5.1.0.95
       - name: Check native library and bindings
         run: |
           blood --version
@@ -46,6 +46,16 @@ jobs:
           python -m pip install --no-deps --target "$RUNNER_TEMP/installed" dist/*.whl
           cp test_masks.py test_vision.py test_contours.py test_media.py process_video.py "$RUNNER_TEMP/installed/"
           cd "$RUNNER_TEMP/installed"
+          python -c "import maskstride as ms; assert ms._buffers is not None"
+          python -m unittest -v
+      - name: Check and test the manylinux distribution
+        run: |
+          auditwheel show dist/*.whl
+          auditwheel repair --plat manylinux_2_39_x86_64 -w dist/pypi dist/*.whl
+          python -m twine check --strict dist/pypi/*.whl
+          python -m pip install --no-deps --target "$RUNNER_TEMP/repaired" dist/pypi/*.whl
+          cp test_masks.py test_vision.py test_contours.py test_media.py process_video.py "$RUNNER_TEMP/repaired/"
+          cd "$RUNNER_TEMP/repaired"
           python -c "import maskstride as ms; assert ms._buffers is not None"
           python -m unittest -v
       - name: Archive tested files
