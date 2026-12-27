@@ -92,3 +92,26 @@ lab().catch(() => {
   $("notice").textContent = "The demo needs a WebAssembly SIMD browser. See the source on GitHub.";
 });
 compare().catch(() => { $("caption").textContent = "Could not load results. See the raw data below."; });
+
+const commands = {
+  pip: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0-py3-none-win_amd64.whl", "Windows x64 · x86-64-v3"],
+  npm: ["npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0.tgz", "WebAssembly SIMD · Single pairs"],
+  git: ["git clone https://github.com/Bloodstride-Labs/maskstride.git", "Build with Blood 0.0.25"]
+};
+const tabs = document.querySelectorAll("[data-install]");
+function showInstall(btn) {
+  for (const other of tabs) other.setAttribute("aria-pressed", String(other===btn));
+  const [line, note] = commands[btn.dataset.install];
+  $("install").textContent = line;
+  $("support").textContent = note;
+  $("clip").textContent = "Copy";
+}
+for (const btn of tabs) btn.onclick=()=>showInstall(btn);
+showInstall(tabs[0]);
+$("clip").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("install").textContent);
+    $("clip").textContent="Copied";
+    setTimeout(()=>$("clip").textContent="Copy", 1700);
+  } catch { $("clip").textContent="Select text"; }
+};

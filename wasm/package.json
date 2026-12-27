@@ -1,0 +1,15 @@
+{
+  "name": "maskstride",
+  "version": "0.1.0",
+  "description": "Blood mask overlap kernel compiled to WebAssembly SIMD",
+  "license": "MIT",
+  "author": "Harshit Gupta",
+  "repository": "github:Bloodstride-Labs/maskstride",
+  "type": "module",
+  "exports": {
+    ".": "./index.mjs",
+    "./maskstride.wasm": "./maskstride.wasm"
+  },
+  "files": ["index.mjs", "maskstride.wasm", "BLOOD-LICENSE.txt", "LICENSE"],
+  "engines": {"node": ">=18"}
+}

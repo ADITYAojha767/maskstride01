@@ -1,4 +1,4 @@
-<p align="center"><img src="site/logo.png" width="88" alt="Bloodstride Labs red drop"></p>
+<p align="center"><img src="site/logo.png" width="88" alt="Maskstride overlapping diamonds"></p>
 
 # Maskstride
 
@@ -7,6 +7,18 @@
 **Pairwise IoU and Dice for segmentation masks, written in Blood.** Compare predicted objects with labeled masks or carry a prepared batch from one video frame into the next. The Python interface accepts NumPy arrays. The same Blood code runs in the browser through WebAssembly.
 
 ## Try it
+
+Install from the GitHub release. The Python wheel targets 64-bit Windows on x86-64-v3 CPUs with Python 3.10 or later. The npm archive uses WebAssembly SIMD and exposes single-pair scores. See [the JavaScript example](wasm/README.md).
+
+```sh
+python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0-py3-none-win_amd64.whl
+```
+
+```sh
+npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0.tgz
+```
+
+### Portable Windows folder
 
 For **Windows x64 with x86-64-v3 support** (including AVX2), unpack the Windows release archive and open a terminal inside the extracted directory. Use a 64-bit Python installation and run `python -m pip install -r requirements.txt`, then `python -m unittest -v`. The module and DLL must stay together. This is a portable folder, not a PyPI package.
 
@@ -76,6 +88,8 @@ Open http://localhost:8000. The static site uses no upload service. All demo inp
 
 ## Contributing
 
-[Report a reproducible problem](https://github.com/Bloodstride-Labs/maskstride/issues) or [share benchmark results](CONTRIBUTING.md). Hardware diversity and realistic mask batches are particularly useful. [Bloodstride Labs](https://github.com/Bloodstride-Labs) also maintains independent [research briefs](https://github.com/Bloodstride-Labs/.github/blob/main/PROJECTS.md).
+[Maintenance and release process](MAINTAINING.md) · [Security reporting](SECURITY.md)
+
+[Report a reproducible problem](https://github.com/Bloodstride-Labs/maskstride/issues) or [share benchmark results](CONTRIBUTING.md). Hardware diversity and realistic mask batches are particularly useful. [Bloodstride Labs](https://github.com/Bloodstride-Labs) also maintains a [research roadmap](https://github.com/Bloodstride-Labs/.github/blob/main/PROJECTS.md).
 
 [MIT](LICENSE) · Harshit Gupta · [Blood runtime license](site/BLOOD-LICENSE.txt)

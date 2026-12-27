@@ -1,5 +1,10 @@
 name: Check
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
 permissions:
   contents: read
 jobs:
@@ -18,7 +23,7 @@ jobs:
           echo "0c5e90877eda2a174500dbe02f37b35b0c5e771a7e60919b3eb42cb517fd7e84  $RUNNER_TEMP/blood.tgz" | sha256sum -c -
           tar xzf "$RUNNER_TEMP/blood.tgz" -C "$RUNNER_TEMP/blood"
           find "$RUNNER_TEMP/blood" -name blood -type f -printf '%h\n' >> "$GITHUB_PATH"
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements.txt wheel
       - name: Check native library and bindings
         run: |
           blood --version
@@ -26,3 +31,22 @@ jobs:
           python -m unittest -v
       - name: Verify browser artifact
         run: node verify_wasm.js
+
+      - name: Test website and published interfaces
+        run: |
+          node --check site/app.js
+          node --check site/flare.js
+          node wasm/test.mjs
+          python tools/check_site.py
+          python tools/package.py
+          npm pack ./wasm --pack-destination dist --ignore-scripts
+          python -m pip install --no-deps --target "$RUNNER_TEMP/installed" dist/*.whl
+          cp test_masks.py "$RUNNER_TEMP/installed/"
+          cd "$RUNNER_TEMP/installed"
+          python -m unittest -v
+      - name: Archive tested files
+        uses: actions/upload-artifact@v4
+        with:
+          name: maskstride-linux-and-wasm
+          path: dist/
+          retention-days: 14
