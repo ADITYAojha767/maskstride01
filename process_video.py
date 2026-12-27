@@ -2,6 +2,7 @@
 import argparse
 from contextlib import ExitStack
 import json
+import math
 from pathlib import Path
 
 import maskstride as ms
@@ -11,7 +12,7 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
     """Write silent constant-frame-rate output. Memory use is bounded by frame size."""
     if mode not in ("outline", "mask", "gray"):
         raise ValueError("Expected outline, mask or gray")
-    if min_area < 0 or (limit is not None and limit < 1):
+    if not math.isfinite(min_area) or min_area < 0 or (limit is not None and limit < 1):
         raise ValueError("Invalid area or frame limit")
     if not cap.isOpened():
         raise OSError(cap.last_error or "No video source")
