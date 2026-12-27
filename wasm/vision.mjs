@@ -91,7 +91,59 @@ export async function loadVision(bytes) {
         count, labels:new Int32Array(e.memory.buffer,out,image.data.length).slice()
       }));
   }
-  return {cvtColor, threshold, measure, erode:a=>filter(a,0), dilate:a=>filter(a,1),
+  // A flat coordinate array per contour and four hierarchy indexes per row.
+  function findContours(image, mode = 3, method = 2) {
+    check(image, [1]);
+    if (![0,1,2,3].includes(mode) || ![1,2].includes(method))
+      throw RangeError("Unsupported contour retrieval or approximation");
+    if (image.data.length > 4194304)
+      throw RangeError("Contour tracing is limited to 4 megapixels in WebAssembly");
+    let capacity = Math.max(256, Math.ceil(image.data.length / 8));
+    let rows = Math.max(128, Math.ceil(image.data.length / 128));
+    for (let retry = 0; retry < 2; ++retry) {
+      const size = 16 + capacity * 8 + rows * 24;
+      const result = invoke(image, size,
+        (p,n,out,h,w) => e.ms_contours(p,n,h,w,mode,method,
+          out+16,capacity*2,out+16+capacity*8,rows*6,out,2),
+        (out,status) => {
+          const [used,count] = Array.from(new BigUint64Array(e.memory.buffer,out,2),Number);
+          if (status === 2) { capacity=used; rows=count; return null; }
+          const points = new Int32Array(e.memory.buffer,out+16,used*2).slice();
+          const meta = new Int32Array(e.memory.buffer,out+16+capacity*8,count*6);
+          const hierarchy = new Int32Array(4*count), contours = [];
+          for (let i=0; i<count; ++i) {
+            const k=6*i;
+            contours.push(points.subarray(2*meta[k], 2*meta[k+1]));
+            hierarchy.set(meta.subarray(k+2,k+6), 4*i);
+          }
+          return {contours, hierarchy};
+        });
+      if (result) return result;
+    }
+    throw Error("Input changed during contour tracing");
+  }
+
+  function geometry(curve, closed = true) {
+    if (!(curve instanceof Int32Array) || curve.length%2 || curve.length > 33554432)
+      throw TypeError("Expected an Int32Array of x,y pairs");
+    const data = new Uint8Array(curve.buffer,curve.byteOffset,curve.byteLength);
+    return invoke({data, width:0, height:0}, 48,
+      (p,n,out)=>e.ms_geometry(p,n/4,Number(Boolean(closed)),out,6),
+      out=>new Float64Array(e.memory.buffer,out,6).slice());
+  }
+
+  function contourArea(curve, oriented = false) {
+    const value = geometry(curve)[0];
+    return oriented ? value : Math.abs(value);
+  }
+
+  function arcLength(curve, closed) {
+    return geometry(curve, closed)[1];
+  }
+
+  return {cvtColor, threshold, measure, findContours, contourArea, arcLength,
+          RETR_EXTERNAL:0, RETR_LIST:1, RETR_CCOMP:2, RETR_TREE:3,
+          CHAIN_APPROX_NONE:1, CHAIN_APPROX_SIMPLE:2, erode:a=>filter(a,0), dilate:a=>filter(a,1),
           connectedComponents, COLOR_BGR2GRAY:6, COLOR_RGB2GRAY:7, COLOR_RGBA2GRAY:11,
           COLOR_BGR2HSV:40, COLOR_RGB2HSV:41, THRESH_BINARY:0, THRESH_BINARY_INV:1, THRESH_OTSU:8};
 }

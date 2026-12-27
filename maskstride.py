@@ -1,13 +1,27 @@
-"""CPU pairwise IoU and Dice scores for binary segmentation masks."""
+"""Blood computer vision kernels, video adapters and segmentation metrics."""
 import ctypes as C
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 import sys
+import math
+import os
 
 import numpy as np
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
+
+_buffers = None
+if (sys.implementation.name == "cpython" and sys.version_info >= (3, 11)
+        and not os.environ.get("MASKSTRIDE_CTYPES")
+        and "t" not in getattr(sys, "abiflags", "")):
+    try:
+        if __package__:
+            from . import _msbuffers as _buffers
+        else:
+            import _msbuffers as _buffers
+    except ImportError:
+        pass
 
 
 @lru_cache(maxsize=1)
@@ -25,6 +39,9 @@ def _load():
     lib.ms_pairwise.argtypes = [ptr, n, ptr, n, n, n, C.c_uint32, ptr, n]
     lib.ms_single.argtypes = [ptr, n, ptr, n, C.c_uint32, ptr, n]
     u, byte = C.c_uint32, C.c_uint8
+    lib.ms_draw.argtypes = [ptr, n, n, n, ptr, n, ptr, n]
+    lib.ms_contours.argtypes = [ptr, n, n, n, u, u, ptr, n, ptr, n, ptr, n]
+    lib.ms_geometry.argtypes = [ptr, n, u, ptr, n]
     lib.ms_color.argtypes = [ptr, n, u, u, ptr, n]
     lib.ms_threshold.argtypes = [ptr, n, byte, byte, u, ptr, n]
     lib.ms_range.argtypes = [ptr, n] * 4
@@ -36,7 +53,7 @@ def _load():
     lib.ms_resize.argtypes = [ptr, n, n, n, n, n, n, ptr, n]
     for fn in (lib.ms_pack, lib.ms_pairwise, lib.ms_single, lib.ms_color,
                lib.ms_threshold, lib.ms_range, lib.ms_bytes, lib.ms_measure,
-               lib.ms_morph, lib.ms_label, lib.ms_stats, lib.ms_resize):
+               lib.ms_morph, lib.ms_label, lib.ms_stats, lib.ms_resize, lib.ms_contours, lib.ms_geometry, lib.ms_draw):
         fn.restype = C.c_int32
     lib.blood_last_trap_code.argtypes = []
     lib.blood_last_trap_code.restype = C.c_int32
@@ -87,12 +104,21 @@ def pack(masks):
         raise ValueError("Expected (N,H,W) or (H,W) with positive height and width")
     a = np.ascontiguousarray(a)
     n, h, w = a.shape
-    lib = _load()
-    words = np.zeros((n, 5 + h * ((w + 63) // 64)), dtype=np.uint64)
+    words = np.empty((n, 5 + h * ((w + 63) // 64)), dtype=np.uint64)
     if n:
-        _check(lib.ms_pack(a.ctypes.data, a.size, h, w, words.ctypes.data, words.size), lib)
+        if _buffers is not None:
+            status = _buffers.pack(a, h, w, words)
+            if status != 1:
+                _check(status, _load())
+        else:
+            lib = _load()
+            _check(lib.ms_pack(a.ctypes.data, a.size, h, w, words.ctypes.data, words.size), lib)
     words.flags.writeable = False
-    return Packed(words, a.shape)
+    # Shape and layout were established locally. Public Packed() still validates.
+    snapshot = object.__new__(Packed)
+    object.__setattr__(snapshot, "_words", words)
+    object.__setattr__(snapshot, "shape", a.shape)
+    return snapshot
 
 
 def pairwise(left, right, *, metric="iou"):
@@ -118,11 +144,14 @@ def pairwise(left, right, *, metric="iou"):
     if a.shape[1:] != b.shape[1:]:
         raise ValueError("Mask height and width must match")
     m, h, w = a.shape
-    scores = np.zeros((m, b.shape[0]), dtype=np.float64)
+    scores = np.empty((m, b.shape[0]), dtype=np.float64)
     if scores.size:
         x, y = a._words, b._words
-        _check(lib.ms_pairwise(x.ctypes.data, x.size, y.ctypes.data, y.size,
-                               h, w, metric == "dice", scores.ctypes.data, scores.size), lib)
+        if _buffers is not None:
+            _check(_buffers.score(x, y, h, w, metric == "dice", scores), lib)
+        else:
+            _check(lib.ms_pairwise(x.ctypes.data, x.size, y.ctypes.data, y.size,
+                                   h, w, metric == "dice", scores.ctypes.data, scores.size), lib)
     return scores
 
 
@@ -200,17 +229,28 @@ def cvtColor(src, code):
 
 def threshold(src, thresh, maxval, type=THRESH_BINARY):
     """Return (chosen cutoff, result). Otsu is available on grayscale input."""
+    if (_buffers is not None and isinstance(src, np.ndarray)
+            and src.dtype == np.uint8 and src.flags.c_contiguous and src.ndim == 2
+            and 0 < src.size <= 2147483647 and type.__class__ is int and 0 <= type <= 4
+            and thresh.__class__ is int and maxval.__class__ is int
+            and 0 <= thresh <= 255 and 0 <= maxval <= 255):
+        out = np.empty(src.shape, np.uint8)
+        status = _buffers.threshold(src, thresh, maxval, type, out)
+        if status <= 0:
+            _check(status, _load())
+        return float(status - 1), out
     mode = _integer(type, 0, 12, "type")
     if mode & 7 > 4:
         raise ValueError("Unknown threshold mode")
     a = _image(src, gray=bool(mode & THRESH_OTSU))
-    if not np.isfinite(thresh) or not np.isfinite(maxval) or not 0 <= thresh <= 255:
+    if not math.isfinite(thresh) or not math.isfinite(maxval) or not 0 <= thresh <= 255:
         raise ValueError("Provide finite values and a threshold in [0, 255]")
     cut = int(thresh)
     high = int(round(min(255, max(0, maxval))))
     out = np.empty_like(a)
     lib = _load()
-    n = lib.ms_threshold(*_ref(a), cut, high, mode, *_ref(out))
+    n = (_buffers.threshold(a, cut, high, mode, out) if _buffers is not None else
+         lib.ms_threshold(*_ref(a), cut, high, mode, *_ref(out)))
     if n <= 0:
         _check(n, lib)
     return float(n - 1), out
@@ -268,6 +308,8 @@ def absdiff(src1, src2):
 def measure(src):
     """Compute count and (x, y, width, height) in one SIMD pass."""
     a = _image(src, gray=True)
+    if _buffers is not None:
+        return _buffers.measure(a, *a.shape)
     out = np.empty(5, np.uint64)
     lib = _load()
     _check(lib.ms_measure(*_ref(a), *a.shape, *_ref(out)), lib)
@@ -279,6 +321,8 @@ def countNonZero(src):
 
 
 def boundingRect(src):
+    if isinstance(src, np.ndarray) and src.dtype == np.int32:
+        return tuple(map(int, _geometry(src, True)[2:]))
     return measure(src)[1]
 
 
@@ -393,3 +437,109 @@ def imwrite(filename, img):
     except OSError:
         return False
     return True
+
+
+RETR_EXTERNAL, RETR_LIST, RETR_CCOMP, RETR_TREE = range(4)
+CHAIN_APPROX_NONE, CHAIN_APPROX_SIMPLE = 1, 2
+
+
+def findContours(image, mode=RETR_TREE, method=CHAIN_APPROX_SIMPLE, *, offset=(0, 0)):
+    """Trace uint8 foreground. Return int32 OpenCV-style points and hierarchy."""
+    a = _image(image, gray=True)
+    if a.size > 268435455:
+        raise ValueError("Image too large for contour indexing")
+    mode = _integer(mode, 0, 3, "mode")
+    method = _integer(method, 1, 2, "method")
+    dx, dy = offset
+    dx = _integer(dx, -2147483648, 2147483648 - a.shape[1], "x offset")
+    dy = _integer(dy, -2147483648, 2147483648 - a.shape[0], "y offset")
+    lib = _load()
+    counts = np.empty(2, np.uint64)
+    # Allocate for typical outlines first. Retry once with exact capacities
+    # for highly fragmented images. The native call never writes past a slice.
+    capacity = min(4 * a.size, max(256, a.size // 8))
+    rows = min(a.size, max(128, a.size // 128))
+    for _ in range(2):
+        xy = np.empty((capacity, 1, 2), np.int32)
+        meta = np.empty((rows, 6), np.int32)
+        status = lib.ms_contours(*_ref(a), *a.shape, mode, method,
+                                 *_ref(xy), *_ref(meta), *_ref(counts))
+        capacity, rows = map(int, counts) if status in (1, 2) else (0, 0)
+        if status == 2:
+            continue
+        _check(status, lib)
+        if rows == 0:
+            return (), None
+        if xy.shape[0] > 3 * capacity:
+            xy = xy[:capacity].copy()
+        if dx or dy:
+            xy[:capacity] += np.array([dx, dy], dtype=np.int32)
+        curves = tuple(xy[first:last] for first, last in meta[:rows, :2])
+        return curves, meta[None, :rows, 2:].copy()
+    raise RuntimeError("The foreground changed during contour tracing")
+
+
+def _geometry(contour, closed):
+    a = np.asarray(contour)
+    if a.dtype != np.int32 or a.ndim not in (2, 3) or a.shape[-1] != 2 or (
+            a.ndim == 3 and a.shape[1] != 1):
+        raise ValueError("Expected an int32 array of shape (N, 1, 2) or (N, 2)")
+    a = np.require(a, requirements=["C", "A"])
+    out = np.empty(6, np.float64)
+    lib = _load()
+    _check(lib.ms_geometry(*_ref(a), bool(closed), *_ref(out)), lib)
+    return out
+
+
+def contourArea(contour, oriented=False):
+    """Return the polygon area using pixel-center coordinates."""
+    area = float(_geometry(contour, True)[0])
+    return area if oriented else abs(area)
+
+
+def arcLength(curve, closed):
+    return float(_geometry(curve, closed)[1])
+
+
+if __package__:
+    from ._media import (
+        VideoCapture, VideoWriter, VideoWriter_fourcc, listCameras,
+        CAP_PROP_FRAME_WIDTH, CAP_PROP_FRAME_HEIGHT, CAP_PROP_FRAME_COUNT,
+        CAP_PROP_FPS, CAP_PROP_POS_FRAMES, CAP_PROP_POS_MSEC,
+    )
+else:
+    from maskstride_media import (
+        VideoCapture, VideoWriter, VideoWriter_fourcc, listCameras,
+        CAP_PROP_FRAME_WIDTH, CAP_PROP_FRAME_HEIGHT, CAP_PROP_FRAME_COUNT,
+        CAP_PROP_FPS, CAP_PROP_POS_FRAMES, CAP_PROP_POS_MSEC,
+    )
+
+
+def drawContours(image, contours, contourIdx, color, thickness=1):
+    """Draw one-pixel contour outlines in place. A negative index selects all."""
+    if not isinstance(image, np.ndarray) or not image.flags.writeable:
+        raise ValueError("Expected a writable uint8 ndarray")
+    if thickness != 1:
+        raise ValueError("Only one-pixel outlines are supported")
+    a = _image(image)
+    channels = a.shape[2] if a.ndim == 3 else 1
+    values = np.atleast_1d(color)
+    if (values.shape != (channels,) or values.dtype.kind not in "iu"
+            or np.any(values < 0) or np.any(values > 255)):
+        raise ValueError(f"Expected {channels} integer color values in [0, 255]")
+    ink = np.array(values, dtype=np.uint8, copy=True)
+    index = _integer(contourIdx, -2147483648, 2147483647, "contourIdx")
+    selected = contours if index < 0 else [contours[index]]
+    lib = _load()
+    for part in selected:
+        xy = np.asarray(part)
+        if xy.dtype != np.int32 or xy.ndim not in (2, 3) or xy.shape[-1] != 2 or (
+                xy.ndim == 3 and xy.shape[1] != 1):
+            raise ValueError("Expected int32 contour points")
+        xy = np.require(xy, requirements=["C", "A"])
+        if np.may_share_memory(a, xy):
+            xy = xy.copy()
+        _check(lib.ms_draw(*_ref(a), *a.shape[:2], *_ref(ink), *_ref(xy)), lib)
+    if a is not image:
+        image[...] = a.reshape(image.shape)
+    return image

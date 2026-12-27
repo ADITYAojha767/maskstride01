@@ -28,7 +28,9 @@ jobs:
         run: |
           blood --version
           python build.py
+          python -c "import maskstride as ms; assert ms._buffers is not None"
           python -m unittest -v
+          MASKSTRIDE_CTYPES=1 python -m unittest test_masks test_vision
       - name: Verify browser artifact
         run: node verify_wasm.js
 
@@ -42,8 +44,9 @@ jobs:
           python tools/package.py
           npm pack ./wasm --pack-destination dist --ignore-scripts
           python -m pip install --no-deps --target "$RUNNER_TEMP/installed" dist/*.whl
-          cp test_masks.py test_vision.py "$RUNNER_TEMP/installed/"
+          cp test_masks.py test_vision.py test_contours.py test_media.py process_video.py "$RUNNER_TEMP/installed/"
           cd "$RUNNER_TEMP/installed"
+          python -c "import maskstride as ms; assert ms._buffers is not None"
           python -m unittest -v
       - name: Archive tested files
         uses: actions/upload-artifact@v4

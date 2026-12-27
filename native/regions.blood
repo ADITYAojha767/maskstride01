@@ -14,49 +14,92 @@ priv fn root_of(mut parent: Vec<i32>, id: i32) -> i32 {
     r
 }
 
+@derive(Copy)
+priv struct Span {
+    priv begin: u64
+    priv end: u64
+    priv label: i32
+}
+
+// Use the nonzero mask of 32 pixels to jump over long uniform runs.
+// A short row or a fragmented tail never reads into the next row.
+@inline(always)
+priv fn run_end(src: [u8], begin: u64, end: u64, on: bool) -> u64 {
+    let p = begin
+    while p + 32 <= end {
+        let mask = std.simd.boolx32.bitmask(std.simd.u8x32.load_slice(src, p) != 0)
+        let changes = if on { mask ^ std.u32.MAX } else { mask }
+        if changes != 0 { return p + changes.trailing_zeros().to_u64() }
+        p += 32
+    }
+    while p < end && (src[p] != 0) == on { p += 1 }
+    p
+}
+
+@inline(always)
+priv fn paint(mut labels: [i32], begin: u64, end: u64, id: i32) {
+    let p = begin
+    let v = std.simd.i32x8.splat(id)
+    while p + 8 <= end {
+        std.simd.i32x8.store_slice(v, mut labels, p)
+        p += 8
+    }
+    for j in p..end { labels[j] = id }
+}
+
+// Keep only the previous and current row of spans. The two-pointer sweep
+// considers every overlap, including a diagonal touching the final column.
 @export("ms_label")
 pub fn label(src: [u8], h: u64, w: u64, connectivity: u32, mut labels: [i32]) -> i32 {
     if !geometry(h, w, src.len) || labels.len != src.len ||
         (connectivity != 4 && connectivity != 8) { return -1 }
     let parent: Vec<i32> = [0]
+    let spans: Vec<Span> = []
+    let last_spans: Vec<Span> = []
+    let previous: u64 = 0
+    let joined = false
+    let pad: u64 = if connectivity == 8 { 1 } else { 0 }
     for y in 0..h {
         let row = y * w
+        spans.clear()
+        let cursor: u64 = 0
+        let used: u64 = 0
         let x: u64 = 0
         while x < w {
-            if src[row + x] == 0 {
-                labels[row + x] = 0
-                x += 1
-            } else {
-                let left = x
-                while x < w && src[row + x] != 0 { x += 1 }
-                let id: i32 = 0
-                if y > 0 {
-                    let from = if connectivity == 8 && left > 0 { left - 1 } else { left }
-                    let to = if connectivity == 8 && x < w { x + 1 } else { x }
-                    let prev: i32 = 0
-                    for j in from..to {
-                        let above = labels[row - w + j]
-                        if above != 0 && above != prev {
-                            let other = root_of(mut parent, above)
-                            if id == 0 { id = other }
-                            else if id != other {
-                                let small = std.num.min(id, other)
-                                parent[std.num.max(id, other).to_u64()] = small
-                                id = small
-                            }
-                        }
-                        prev = above
-                    }
+            let first = run_end(src, row + x, row + w, false) - row
+            paint(mut labels, row + x, row + first, 0)
+            if first == w { break }
+            x = run_end(src, row + first + 1, row + w, true) - row
+            while cursor < previous && last_spans[cursor].end + pad <= first { cursor += 1 }
+            let j = cursor
+            let id: i32 = 0
+            while j < previous && last_spans[j].begin < x + pad {
+                let old = last_spans[j].label
+                let other = root_of(mut parent, old)
+                if id == 0 { id = other }
+                else if id != other {
+                    let small = std.num.min(id, other)
+                    parent[std.num.max(id, other).to_u64()] = small
+                    id = small
+                    joined = true
                 }
-                if id == 0 {
-                    id = parent.len().to_i32()
-                    parent.push(id)
-                }
-                for j in left..x { labels[row + j] = id }
+                j += 1
             }
+            if id == 0 {
+                id = parent.len().to_i32()
+                parent.push(id)
+            }
+            let span = Span { begin: first, end: x, label: id }
+            spans.push(span)
+            used += 1
+            paint(mut labels, row + first, row + x, id)
         }
+        previous = used
+        let temp = move last_spans
+        last_spans = move spans
+        spans = move temp
     }
-    // All non-root parents have smaller indices and are already compacted.
+    if !joined { return parent.len().to_i32() }
     let next: i32 = 1
     for i in 1..parent.len() {
         let p = parent[i].to_u64()
@@ -73,6 +116,19 @@ pub fn label(src: [u8], h: u64, w: u64, connectivity: u32, mut labels: [i32]) ->
         labels[i] = parent[id]
     }
     next
+}
+
+@inline(always)
+priv fn same_label(labels: [i32], start: u64, end: u64, id: i32) -> u64 {
+    let x = start
+    while x + 8 <= end {
+        let v = std.simd.i32x8.load_slice(labels, x)
+        let changed = std.simd.boolx8.bitmask(v != id)
+        if changed != 0 { return x + changed.trailing_zeros().to_u64() }
+        x += 8
+    }
+    while x < end && labels[x] == id { x += 1 }
+    x
 }
 
 // The first pass accumulates half-open extents and coordinate sums.
@@ -98,8 +154,7 @@ pub fn statistics(labels: [i32], h: u64, w: u64, mut stats: [i32], mut centers: 
             let start = x
             let id = labels[row + x]
             if id < 0 || id.to_u64() >= n { return -1 }
-            x += 1
-            while x < w && labels[row + x] == id { x += 1 }
+            x = same_label(labels, row + x + 1, row + w, id) - row
             let width = x - start
             let a = id.to_u64() * 5
             let b = id.to_u64() * 2

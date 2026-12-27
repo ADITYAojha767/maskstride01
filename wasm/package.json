@@ -1,6 +1,6 @@
 {
   "name": "maskstride",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Blood computer vision and segmentation mask operations compiled to WebAssembly SIMD",
   "license": "MIT",
   "author": "Harshit Gupta",
