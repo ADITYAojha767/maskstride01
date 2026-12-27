@@ -1,6 +1,6 @@
 # Camera, video and contours
 
-This guide describes the 0.3.0 candidate. Build this branch with Python 3.12, Blood 0.0.25 and the dependencies in `requirements.txt`. The published 0.2.0 package predates these features.
+This guide covers Maskstride 0.3.0. [Install the wheel](../README.md#install) or build the tagged source with Python 3.12 and Blood 0.0.25.
 
 ## Run a video through the library
 

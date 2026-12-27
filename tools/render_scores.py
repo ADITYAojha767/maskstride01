@@ -9,6 +9,11 @@ for row in data["results"]:
     cards.append({"case": row["case"], "mode": row["mode"], "pairs": row["pairs"],
                   "stats": {k: [round(v["median_us"], 3), round(v["p95_us"], 3)]
                             for k, v in row["stats"].items()}})
+vision = json.loads((root / "vision-results.json").read_bytes())
+for name, values in vision["cases"].items():
+    cards.append({"case": name, "mode": "image", "images": len(vision["images"]),
+                  "stats": {k: [round(v["median_ms"] * 1000, 3), round(v["p95_ms"] * 1000, 3)]
+                            for k, v in values.items()}})
 (root / "site/scores.json").write_text(json.dumps(cards) + "\n", encoding="utf8")
 tables = []
 for metric, name in [("median_us", "Median"), ("p95_us", "95th percentile")]:

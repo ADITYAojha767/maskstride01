@@ -2,16 +2,33 @@
 
 [![Check](https://github.com/Bloodstride-Labs/maskstride/actions/workflows/check.yml/badge.svg)](https://github.com/Bloodstride-Labs/maskstride/actions/workflows/check.yml) · [Image lab](https://maskstride.vercel.app/#vision) · [Mask overlap](https://maskstride.vercel.app/#demo) · [Downloads](https://github.com/Bloodstride-Labs/maskstride/releases/latest) · [Benchmarks](BENCHMARKS.md) · [Architecture](ARCHITECTURE.md)
 
-**Maskstride is a computer vision library written in Blood.** Select colors, segment images, clean binary masks, label connected components, and score entire batches with IoU and Dice. The Python interface accepts NumPy arrays. The same Blood code runs in the browser through WebAssembly.
+**Maskstride 0.3.0** is a computer vision library written in Blood. Open a camera or video, segment a frame, trace outlines and holes, and compare batches of masks with IoU or Dice. Try the [interactive lab](https://maskstride.vercel.app/#vision) with a local video. The browser processes the frames on your device.
 
-## 0.3.0 candidate
+## Install
 
-Build this branch to use [camera capture, file processing and contours](docs/video-and-contours.md). The public downloads below remain at 0.2.0 until release.
+Use a **64-bit x86-64-v3 CPU** with AVX2 and **CPython 3.11 or newer** for the native packages. We recommend Python 3.12+ for current camera enumeration support. The Linux build was tested on Ubuntu 24.04. For JavaScript, use a WebAssembly SIMD runtime such as Node.js 18+.
+
+These commands install the exact [0.3.0 release files](https://github.com/Bloodstride-Labs/maskstride/releases/tag/v0.3.0).
 
 ```sh
-python -m pip install -r requirements.txt
-python build.py
-python process_video.py --pattern --limit 120 --output outlines.mp4
+# Windows x64
+python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0-cp311-abi3-win_amd64.whl
+
+# Linux x64
+python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0-cp311-abi3-linux_x86_64.whl
+
+# Node.js or a browser bundler
+npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0.tgz
+```
+
+[JavaScript examples](wasm/README.md) · [Image API](docs/vision.md) · [Camera, video and contours](docs/video-and-contours.md)
+
+## Process a video
+
+Generate a four-second test clip with traced outlines. This example leaves the camera off. Use a new output path.
+
+```sh
+python -m maskstride.process_video --pattern --limit 120 --output outlines.mp4
 ```
 
 ```python
@@ -25,24 +42,9 @@ with ms.VideoCapture("outlines.mp4") as video:
         print([ms.contourArea(c) for c in curves])
 ```
 
-For camera input, enumerate devices with `python process_video.py --list-cameras`. Opening a camera is explicit. PyAV supplies FFmpeg I/O, and Blood performs the image processing, contour tracing and geometry. The browser preview processes local video and optional camera frames on device.
+Use `python -m maskstride.process_video --list-cameras` to list available devices. Start capture explicitly with `--camera INDEX --limit 120 --output capture.mp4`. PyAV provides video codecs and device access. The Blood kernels handle segmentation, contour tracing and geometry. Video exports are silent.
 
-## Try the published 0.2.0 release
-
-Install from the GitHub release. Both Python wheels require an x86-64-v3 CPU and 64-bit Python 3.10 or later. The Linux wheel was built and tested on Ubuntu 24.04 and makes no manylinux compatibility claim. The npm archive uses WebAssembly SIMD and exposes image processing and single-pair scores. See [the JavaScript example](wasm/README.md).
-
-```sh
-# Windows
-python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0-py3-none-win_amd64.whl
-# Linux
-python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0-py3-none-linux_x86_64.whl
-```
-
-```sh
-npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0.tgz
-```
-
-### Process a photograph
+## Process a photograph
 
 ```python
 import maskstride as ms
@@ -64,7 +66,9 @@ OpenCV is used only for reference tests. The native kernels process uint8 images
 
 ### Portable Windows folder
 
-For **Windows x64 with x86-64-v3 support** (including AVX2), unpack the Windows release archive and open a terminal inside the extracted directory. Use a 64-bit Python installation and run `python -m pip install -r requirements.txt`, then `python -m unittest -v`. The module and DLL must stay together. This is a portable folder, not a PyPI package.
+For **Windows x64 with x86-64-v3 support** (including AVX2), unpack the Windows release archive and open a terminal inside the extracted directory. Use 64-bit CPython 3.11+ and run `python -m pip install -r requirements.txt`, then `python -m unittest -v`. Keep the extracted module, buffer adapter and DLL together.
+
+## Compare masks
 
 ```python
 import numpy as np
@@ -93,7 +97,7 @@ for start, rows in ms.blocks(previous, current, rows=1):
 
 ## Performance
 
-The candidate had lower median latency than OpenCV in all 18 existing CPU comparisons on one Intel Core i5-13420H laptop. The narrowest difference was 3.9% lower median latency for binary thresholding. OpenCV had the better p95 for that case. These are local workflow measurements, not a general ranking of the libraries.
+Maskstride 0.3.0 had lower median latency than the OpenCV workflows in 18 of 18 comparisons and lower p95 latency in 17 of 18. These measurements come from one Intel Core i5-13420H laptop running Windows. The narrowest median lead was 3.9% for binary thresholding, where OpenCV won at p95. Compare all workloads and both statistics in the [interactive benchmark explorer](https://maskstride.vercel.app/#bench).
 
 | Workload | Maskstride | OpenCV |
 | --- | ---: | ---: |
@@ -105,7 +109,7 @@ The candidate had lower median latency than OpenCV in all 18 existing CPU compar
 
 [All 15 overlap comparisons](BENCHMARKS.md) · [Three image workflows](docs/vision.md#measurements) · [Raw overlap samples](results.json) · [Raw image samples](vision-results.json)
 
-The Rust package ultrafast-pycocotools won the prepared 32 × 32 object comparison. Camera and video throughput are outside these benchmark claims.
+The Rust package ultrafast-pycocotools won the prepared 32 × 32 object comparison. Each displayed value is a median over 30 overlap samples or 100 image samples. Camera and video throughput are outside these benchmark claims.
 
 ## Build from source
 

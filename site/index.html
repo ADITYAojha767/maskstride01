@@ -20,13 +20,13 @@
 </div></header>
 <main>
 <div class="top"><div class="wrap"><div class="pitch">
-<p class="tag"><i></i> Bloodstride Labs &nbsp; / &nbsp; v0.3.0 preview</p>
+<p class="tag"><i></i> Bloodstride Labs &nbsp; / &nbsp; v0.3.0</p>
 <h1>Mask overlap,<br><em>pixel by pixel.</em></h1>
-<p class="lead">Turn images into masks, locate objects and measure overlap. Run the same Blood kernels in Python and in your browser.</p>
-<p class="fine">Stable downloads · v0.2.0 · Video and contours are in the preview.</p>
+<p class="lead">Trace contours in photos and video. Locate objects, clean masks and measure overlap in Python or your browser.</p>
+<p class="fine"><a href="https://github.com/Bloodstride-Labs/maskstride/releases/tag/v0.3.0">Download 0.3.0 ↗</a> &nbsp; / &nbsp; <a href="#bench">See benchmarks ↓</a></p>
 <div class="switch"><button aria-pressed="true" data-install="pip">Windows</button><button aria-pressed="false" data-install="linux">Linux</button><button aria-pressed="false" data-install="npm">npm</button><button aria-pressed="false" data-install="git">Source</button></div>
 <div class="command"><code id="install"></code><button id="clip" aria-label="Copy installation command">Copy</button></div>
-<p class="fine"><span id="support">Windows x64 · x86-64-v3</span> &nbsp; / &nbsp; <a href="#vision">Try your own media ↓</a></p>
+<p class="fine"><span id="support">CPython 3.11+ · Windows x86-64-v3</span> &nbsp; / &nbsp; <a href="#vision">Try your own media ↓</a></p>
 </div><canvas id="flare" aria-hidden="true"></canvas><button type="button" id="motion" aria-label="Pause motion">Ⅱ Pause motion</button></div></div>
 <div class="wrap">
 <section id="vision" class="slice">
@@ -74,16 +74,18 @@
 </section>
 <section class="bench" id="bench">
 <div class="tag">03 &nbsp; / &nbsp; Performance</div>
-<h2>Compare the same masks.</h2><p class="body">Maskstride 0.3.0 candidate timings for a complete IoU matrix, including the Python call. Switch workloads to see where the trade-offs change.</p>
-<div class="inputs"><label>Workload<select id="workload"><option>COCO8-Seg</option><option value="Single">Single pair</option><option value="Objects">16 × 16 objects</option><option value="Crowded">32 × 32 objects</option><option value="Noise">Dense noise</option></select></label>
-<label>Preparation<select id="mode"><option value="raw">Both inputs raw</option><option value="prepared">Both inputs prepared</option><option value="tracking">One input prepared</option></select></label>
+<h2>Compare the same inputs.</h2>
+<p class="body">On one Windows laptop, Maskstride 0.3.0 had lower median latency than the OpenCV workflows in 18 of 18 cases. At the 95th percentile, it led in 17. Explore the individual measurements below.</p>
+<div class="resultsBand"><div><b>4.65×</b><span>OpenCV time ÷ Maskstride time<br>184 pairs, both inputs raw</span></div><div><b>36.32 ms</b><span>Segmentation of eight photos<br>OpenCV took 47.16 ms</span></div><div><b>3.9%</b><span>Smallest median lead<br>Binary threshold</span></div></div>
+<div class="inputs"><label>Workload<select id="workload"><optgroup label="Mask overlap"><option>COCO8-Seg</option><option value="Single">Single pair</option><option value="Objects">16 × 16 objects</option><option value="Crowded">32 × 32 objects</option><option value="Noise">Dense noise</option></optgroup><optgroup label="Image processing"><option value="segment">Full segmentation</option><option value="measure">Count and box</option><option value="threshold">Binary threshold</option></optgroup></select></label>
+<label id="modeLabel">Preparation<select id="mode"><option value="raw">Both inputs raw</option><option value="prepared">Both inputs prepared</option><option value="tracking">One input prepared</option></select></label>
 <label>Statistic<select id="stat"><option value="0">Median</option><option value="1">95th percentile</option></select></label></div>
 <p id="caption" aria-live="polite"></p>
 <div id="chart" aria-live="polite"></div>
 <p class="note" id="detail"></p>
-<p class="note">Windows x64 · Intel Core i5-13420H · 30 samples per method · Lower is better. <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/BENCHMARKS.md">Methods and limitations ↗</a> &nbsp; <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/results.json">Raw data ↗</a></p>
+<p class="note">Windows x64 · Intel Core i5-13420H · OpenCV 5.1 on one CPU thread · <span id="rounds">30 samples per method</span>. <a id="methodLink" href="https://github.com/Bloodstride-Labs/maskstride/blob/v0.3.0/BENCHMARKS.md">Methods and limitations ↗</a> &nbsp; <a id="dataLink" href="https://github.com/Bloodstride-Labs/maskstride/blob/v0.3.0/results.json">Raw data ↗</a></p>
 </section>
-<aside class="visionResults"><strong>Image processing in the v0.3.0 candidate</strong><p>Across eight photos, grayscale conversion, Otsu thresholding, opening and connected-component statistics took 36.32 ms with Maskstride and 47.16 ms with OpenCV (100-run medians). OpenCV had lower p95 latency for thresholding alone. <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/docs/vision.md#measurements">View the method ↗</a></p></aside>
+<aside class="visionResults"><strong>Where the winners change</strong><p>OpenCV finished binary thresholding in 0.609 ms at p95 versus 0.666 ms for Maskstride. The Rust package ultrafast-pycocotools had the best median on the prepared 32 × 32 batch. These CPU measurements exclude file decoding and live camera processing.</p></aside>
 <section id="start"><div class="tag">04 &nbsp; / &nbsp; Quick start</div><h2>From pixels to scores.</h2>
 <p class="body">Use a Python wheel with NumPy, try the <a href="https://github.com/Bloodstride-Labs/maskstride/tree/main/wasm">WebAssembly package</a> or <a href="https://github.com/Bloodstride-Labs/maskstride#build-from-source">build from source</a>. A nonzero byte marks a foreground pixel. Both masks must have the same height and width.</p>
 <div class="snippet"><div class="demohead"><b>Python · NumPy</b><button id="copy">Copy example</button></div><pre><code id="sample"><span>import</span> numpy <span>as</span> np

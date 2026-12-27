@@ -1,6 +1,6 @@
 # CPU mask overlap benchmarks
 
-**Lower is better.** Each sample measures the complete pairwise IoU workflow returning a matrix to Python. The candidate had a lower median and p95 than the OpenCV workflow in all 15 cases. Across all six methods, Maskstride had the lowest median in 14. On the crowded prepared batch, ultrafast-pycocotools took 586.0 µs and Maskstride took 683.25 µs.
+**Lower is better.** Each sample measures the complete pairwise IoU workflow returning a matrix to Python. Maskstride 0.3.0 had a lower median and p95 than the OpenCV workflow in all 15 cases. Across all six methods, Maskstride had the lowest median in 14. On the crowded prepared batch, ultrafast-pycocotools took 586.0 µs and Maskstride took 683.25 µs.
 
 The raw-input runner explicitly calls each library’s preparation stage. This includes packing both sides for Maskstride, even for one pair. The direct single-pair convenience path is not used by that timing. The released OpenCV functions run in a Python loop over the matrix. These numbers measure that documented workflow.
 
@@ -48,7 +48,7 @@ The raw-input runner explicitly calls each library’s preparation stage. This i
 
 ## Protocol
 
-- Intel Core i5-13420H, Windows x64, Python 3.12.15, Blood 0.0.25. The host was a shared laptop. CPU speed and background work were uncontrolled. Results varied between runs. Only compare methods measured together. The recorded run uses the CPython buffer bridge and the Blood 0.3.0 candidate kernels. Absolute numbers from different sessions can vary substantially.
+- Intel Core i5-13420H, Windows x64, Python 3.12.15, Blood 0.0.25. The host was a shared laptop. CPU speed and background work were uncontrolled. Results varied between runs. Only compare methods measured together. The recorded run uses the CPython buffer bridge and the Blood 0.3.0 kernels. Absolute numbers from different sessions can vary substantially.
 - NumPy 2.5.5, OpenCV headless 5.1.0.95, pycocotools 2.0.11 and [ultrafast-pycocotools 0.1.20](https://github.com/developer0hye/ultrafast-pycocotools) (Rust). The last two use their released mask APIs. No custom competitor was written. The NumPy and OpenCV timings include Python orchestration of their operations. The results do not isolate language effects.
 - OpenCV threads set to one with OpenCL off. The harness runs one method at a time on CPU. No hardware pinning. All methods start with the same contiguous binary uint8 arrays. The OpenCV and byte NumPy workflows precompute areas and reuse an intersection buffer within each matrix. The packed NumPy workflow uses packbits and bitwise_count. COCO methods encode column-major masks and receive zero crowd flags.
 - Raw includes conversion, allocation, encoding or packing and scoring. Prepared excludes preparation of both sides. Tracking reuses only the first side and includes preparation of the second. It models one tracking step without assignment or model inference. All modes exclude fixture generation and disk I/O.

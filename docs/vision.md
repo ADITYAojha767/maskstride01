@@ -1,4 +1,4 @@
-# Image processing with Maskstride 0.3.0 candidate
+# Image processing with Maskstride 0.3.0
 
 [Image lab](https://maskstride.vercel.app/#vision) · [Python interface](../maskstride.py) · [Blood pixel kernels](../native/vision.blood) · [Component labeling](../native/regions.blood)
 
@@ -75,7 +75,7 @@ Times below are milliseconds per batch of eight. Each method gets three warmups 
 | Binary threshold | 0.369 | 0.384 | 0.666 | 0.609 |
 | Gray → Otsu → 3 × 3 opening → labels, stats and centers | 36.323 | 47.161 | 45.434 | 59.305 |
 
-The candidate beat the OpenCV medians on these three cases. OpenCV had a lower p95 on binary thresholding. The 0.015 ms median difference there is small enough to be sensitive to CPU scheduling and power state. These results use the compiled CPython buffer adapter. The image kernels run in Blood on one CPU thread. They do not measure codec, camera or contour performance.
+Maskstride 0.3.0 beat the OpenCV medians on these three cases. OpenCV had a lower p95 on binary thresholding. The 0.015 ms median difference there is small enough to be sensitive to CPU scheduling and power state. These results use the compiled CPython buffer adapter. The image kernels run in Blood on one CPU thread. They do not measure codec, camera or contour performance.
 
 [Previous 0.2.0 data](vision-0.2.0.json) · [Overlap comparison](../BENCHMARKS.md)
 

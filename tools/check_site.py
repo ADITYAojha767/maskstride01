@@ -17,6 +17,20 @@ class Links(HTMLParser):
 Links().feed((site / "index.html").read_text(encoding="utf8"))
 raw = json.loads((root / "results.json").read_bytes())
 summary = json.loads((site / "scores.json").read_bytes())
+vision = json.loads((root / "vision-results.json").read_bytes())
+images = [card for card in summary if card["mode"] == "image"]
+assert len(images) == len(vision["cases"]) == 3
+assert {row["case"] for row in images} == set(vision["cases"])
+for card in images:
+    data = vision["cases"][card["case"]]
+    assert card["images"] == len(vision["images"]) == 8
+    assert data.keys() == card["stats"].keys()
+    for method, timings in data.items():
+        ns = sorted(timings["ns"])
+        assert len(ns) == vision["rounds"] == 100
+        assert abs((ns[49]+ns[50])/2000 - card["stats"][method][0]) <= .001
+        assert abs((ns[94]*.95 + ns[95]*.05)/1000 - card["stats"][method][1]) <= .001
+summary = [card for card in summary if card["mode"] != "image"]
 assert len(raw["results"]) == len(summary) == 15
 for row, card in zip(raw["results"], summary, strict=True):
     for key in ("case", "mode", "pairs"):
@@ -29,4 +43,16 @@ for row, card in zip(raw["results"], summary, strict=True):
         p95 = (values[27] * .45 + values[28] * .55) / 1000
         assert abs(median - card["stats"][key][0]) <= .001
         assert abs(p95 - card["stats"][key][1]) <= .001
-print("Assets and all 90 benchmark summaries verified")
+print("Assets and all 96 benchmark summaries verified")
+
+html = (site/"index.html").read_text(encoding="utf8")
+scripts = (site/"app.js").read_text(encoding="utf8")
+version = json.loads((root/"wasm/package.json").read_text())["version"]
+assert raw["maskstride"] == vision["maskstride"] == version
+assert f"v{version}" in html
+assert scripts.count(f"/download/v{version}/maskstride-{version}") == 3
+for case in vision["cases"]:
+    assert f'value="{case}"' in html
+for unit in ("win_amd64", "linux_x86_64"):
+    assert f"maskstride-{version}-cp311-abi3-{unit}.whl" in scripts
+print("Release version, install commands and image benchmark selectors verified")
