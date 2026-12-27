@@ -8,7 +8,21 @@
 
 Use a **64-bit x86-64-v3 CPU** with AVX2 and **CPython 3.11 or newer** for the native packages. We recommend Python 3.12+ for current camera enumeration support. The Linux build was tested on Ubuntu 24.04. For JavaScript, use a WebAssembly SIMD runtime such as Node.js 18+.
 
-These commands install the exact [0.3.0 release files](https://github.com/Bloodstride-Labs/maskstride/releases/tag/v0.3.0).
+Install [Maskstride 0.3.0 from PyPI](https://pypi.org/project/maskstride/0.3.0/) on Windows x64 or Linux x64 with glibc 2.36+. Both wheels require an x86-64-v3 processor.
+
+```sh
+python -m pip install maskstride==0.3.0
+```
+
+For JavaScript, install the WebAssembly package from [GitHub Releases](https://github.com/Bloodstride-Labs/maskstride/releases/tag/v0.3.0).
+
+```sh
+npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0.tgz
+```
+
+<details>
+<summary>Install Python wheels directly from the GitHub release</summary>
+
 
 ```sh
 # Windows x64
@@ -16,10 +30,9 @@ python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/do
 
 # Linux x64
 python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0-cp311-abi3-linux_x86_64.whl
-
-# Node.js or a browser bundler
-npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0.tgz
 ```
+
+</details>
 
 [JavaScript examples](wasm/README.md) · [Image API](docs/vision.md) · [Camera, video and contours](docs/video-and-contours.md)
 

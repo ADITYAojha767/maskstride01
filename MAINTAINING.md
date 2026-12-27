@@ -18,6 +18,10 @@ The maintainers of Bloodstride Labs own the native package, bindings and release
 - Install the wheel and the tarball into clean directories outside the repository. Recheck imports, the README example, malformed input and repeat calls. Record SHA-256 digests and attach tested assets and notices to GitHub Releases.
 - After publishing, download via the public links and repeat installation. Check the release workflow and document known limitations. Changes to the static site need a separate browser upload in Vercel.
 
+## PyPI publishing
+
+The PyPI trusted publisher is bound to Bloodstride-Labs/maskstride, the pypi environment and publish-pypi.yml. Only the main branch can use that environment. For a new version, review the published release assets and update the two filenames, the tag, the version URLs and SHA-256 hashes in that workflow through a PR. Run the workflow manually from main. Verify the files on PyPI against those hashes and install the exact version in a clean environment before updating public installation links.
+
 ## Ongoing checks
 
 The Check workflow covers pushes, pull requests and a weekly run with the pinned compiler. Review failures before accepting a dependency upgrade. Update the toolchain checksum alongside a version bump. Test on supported operating systems before declaring support. Report failures privately if they expose sensitive data. See [security guidance](SECURITY.md).

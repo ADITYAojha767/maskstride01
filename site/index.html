@@ -24,9 +24,9 @@
 <h1>Mask overlap,<br><em>pixel by pixel.</em></h1>
 <p class="lead">Trace contours in photos and video. Locate objects, clean masks and measure overlap in Python or your browser.</p>
 <p class="fine"><a href="https://github.com/Bloodstride-Labs/maskstride/releases/tag/v0.3.0">Download 0.3.0 ↗</a> &nbsp; / &nbsp; <a href="#bench">See benchmarks ↓</a></p>
-<div class="switch"><button aria-pressed="true" data-install="pip">Windows</button><button aria-pressed="false" data-install="linux">Linux</button><button aria-pressed="false" data-install="npm">npm</button><button aria-pressed="false" data-install="git">Source</button></div>
+<div class="switch"><button aria-pressed="true" data-install="pip">pip</button><button aria-pressed="false" data-install="win">Windows</button><button aria-pressed="false" data-install="linux">Linux</button><button aria-pressed="false" data-install="npm">npm</button><button aria-pressed="false" data-install="git">Source</button></div>
 <div class="command"><code id="install"></code><button id="clip" aria-label="Copy installation command">Copy</button></div>
-<p class="fine"><span id="support">CPython 3.11+ · Windows x86-64-v3</span> &nbsp; / &nbsp; <a href="#vision">Try your own media ↓</a></p>
+<p class="fine"><span id="support">CPython 3.11+ · x86-64-v3</span> &nbsp; / &nbsp; <a href="#vision">Try your own media ↓</a></p>
 </div><canvas id="flare" aria-hidden="true"></canvas><button type="button" id="motion" aria-label="Pause motion">Ⅱ Pause motion</button></div></div>
 <div class="wrap">
 <section id="vision" class="slice">
@@ -87,7 +87,7 @@
 </section>
 <aside class="visionResults"><strong>Where the winners change</strong><p>OpenCV finished binary thresholding in 0.609 ms at p95 versus 0.666 ms for Maskstride. The Rust package ultrafast-pycocotools had the best median on the prepared 32 × 32 batch. These CPU measurements exclude file decoding and live camera processing.</p></aside>
 <section id="start"><div class="tag">04 &nbsp; / &nbsp; Quick start</div><h2>From pixels to scores.</h2>
-<p class="body">Use a Python wheel with NumPy, try the <a href="https://github.com/Bloodstride-Labs/maskstride/tree/main/wasm">WebAssembly package</a> or <a href="https://github.com/Bloodstride-Labs/maskstride#build-from-source">build from source</a>. A nonzero byte marks a foreground pixel. Both masks must have the same height and width.</p>
+<p class="body">Install <a href="https://pypi.org/project/maskstride/0.3.0/">from PyPI</a> for Windows or Linux x86-64-v3, try the <a href="https://github.com/Bloodstride-Labs/maskstride/tree/main/wasm">WebAssembly package</a> or <a href="https://github.com/Bloodstride-Labs/maskstride#build-from-source">build from source</a>. A nonzero byte marks a foreground pixel. Both masks must have the same height and width.</p>
 <div class="snippet"><div class="demohead"><b>Python · NumPy</b><button id="copy">Copy example</button></div><pre><code id="sample"><span>import</span> numpy <span>as</span> np
 <span>import</span> maskstride <span>as</span> ms
 
