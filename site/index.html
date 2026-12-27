@@ -59,7 +59,8 @@
 <label><input type="checkbox" id="invertMask"> Invert</label>
 <label><input type="checkbox" id="cleanMask" checked> Clean 3 × 3</label>
 <label><input type="checkbox" id="showContours"> Contours</label>
-<button type="button" id="saveMask" disabled>Download PNG ↓</button>
+<button type="button" id="saveMask" aria-describedby="maskSize" disabled>Download PNG ↓</button>
+<span id="maskSize" role="status"></span>
 </div>
 <div class="photoSlider"><label for="cutoff">Threshold</label><input type="range" id="cutoff" min="0" max="255" value="128"><output id="chosen" for="cutoff">128</output></div>
 </fieldset>
