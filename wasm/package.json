@@ -1,10 +1,14 @@
 {
   "name": "maskstride",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Blood computer vision and segmentation mask operations compiled to WebAssembly SIMD",
   "license": "MIT",
   "author": "Harshit Gupta",
-  "repository": "github:Bloodstride-Labs/maskstride",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Bloodstride-Labs/maskstride.git",
+    "directory": "wasm"
+  },
   "type": "module",
   "exports": {
     ".": "./index.mjs",
@@ -19,5 +23,16 @@
   ],
   "engines": {
     "node": ">=18"
-  }
+  },
+  "homepage": "https://maskstride.vercel.app/",
+  "bugs": "https://github.com/Bloodstride-Labs/maskstride/issues",
+  "keywords": [
+    "blood",
+    "webassembly",
+    "image-processing",
+    "computer-vision",
+    "segmentation",
+    "contours",
+    "iou"
+  ]
 }

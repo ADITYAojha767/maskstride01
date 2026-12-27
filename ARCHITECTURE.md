@@ -6,7 +6,15 @@ Maskstride helps developers compare the shapes that segmentation models find in 
 
 The initial design targets that one operation through a Python interface and a native Blood library. The benchmark includes an existing Rust package as an independent comparison.
 
-## Image processing in 0.2.0
+## Video, contours and the buffer protocol
+
+Capture uses PyAV to hand contiguous BGR frames to the Python adapter. The CLI processes each frame before asking the decoder for the next. It keeps encoder and decoder lifetimes in context managers. Browser media streams use a separate explicit camera control and release tracks on Stop or page exit.
+
+Blood traces directed edges with 8-connected foreground at diagonal junctions. The vertical marks identify adjacent borders and the nesting relation as rows are scanned. Contour arrays are copied into caller-owned memory. If a first allocation is too small the caller gets required capacities and retries.
+
+The CPython stable-ABI bridge in bindings/buffers.c borrows arrays for pack, score, measure and threshold. It releases the GIL during the Blood call and releases buffer views before returning. No image kernels live in the bridge. The standard ctypes path remains available.
+
+## Image processing
 
 The image adapter normalizes strided byte arrays and handles file I/O through Pillow. Blood converts the pixels to grayscale or HSV, selects foreground, applies optional morphology and measures the resulting mask. Connected components use horizontal intervals and a union-find table. A second scan gathers areas, bounding rectangles and coordinate sums. The native output includes background, labels, per-label statistics and centroids.
 

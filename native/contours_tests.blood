@@ -1,0 +1,33 @@
+namespace maskstride
+
+test "outer contour, hole and nested island" {
+    let a = Vec.filled<u8>(49, 255)
+    for y in 1..6 {
+        for x in 1..6 { a[y * 7 + x] = 0 }
+    }
+    a[24] = 1
+    let xy = Vec.filled<i32>(98, 0)
+    let meta = Vec.filled<i32>(18, 0)
+    let sizes = Vec.filled<u64>(2, 0)
+    assert contours(a, 7, 7, 3, 2, mut xy, mut meta, mut sizes) == 1
+    assert sizes[1] == 3 && sizes[0] == 13
+    assert meta[4] == 1 && meta[5] == -1 && meta[10] == 2 && meta[11] == 0
+    let small = Vec.filled<i32>(2, 0)
+    assert contours(a, 7, 7, 0, 1, mut small, mut meta, mut sizes) == 2
+    assert sizes[1] == 1 && sizes[0] == 24
+}
+
+test "polygon area, perimeter and bounds" {
+    let xy: Vec<i32> = [1, 2, 1, 4, 4, 4, 4, 2]
+    let out = Vec.filled<f64>(6, 0.0)
+    assert contour_geometry(xy, 1, mut out) == 1
+    assert out[0] == -6.0 && out[1] == 10.0 && out[4] == 4.0 && out[5] == 3.0
+}
+
+test "draw validates all input points before writing" {
+    let xy: Vec<i32> = [0, 0, 1, 0, 9, 9]
+    let ink: Vec<u8> = [255]
+    let dst = Vec.filled<u8>(4, 0)
+    assert outline(mut dst, 2, 2, ink, xy) == -1
+    assert dst[0] == 0 && dst[1] == 0
+}

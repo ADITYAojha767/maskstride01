@@ -119,7 +119,7 @@ def operation(pairs, prepare, score, mode):
 
 
 def run(args):
-    data = dict(cpu=args.cpu, system=platform.system(), arch=platform.machine(),
+    data = dict(maskstride=ms.__version__, buffer_adapter=ms._buffers is not None, cpu=args.cpu, system=platform.system(), arch=platform.machine(),
                 python=platform.python_version(), seed=SEED, rounds=args.rounds,
                 blood=subprocess.check_output(["blood", "--version"], text=True).strip(),
                 packages={p: importlib.metadata.version(p) for p in

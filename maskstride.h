@@ -24,6 +24,9 @@ extern "C" {
 
 extern int32_t ms_bytes(const uint8_t *a_ptr, size_t a_len, const uint8_t *b_ptr, size_t b_len, uint32_t op, uint8_t *dst_ptr, size_t dst_len);
 extern int32_t ms_color(const uint8_t *src_ptr, size_t src_len, uint32_t channels, uint32_t code, uint8_t *dst_ptr, size_t dst_len);
+extern int32_t ms_contours(const uint8_t *src_ptr, size_t src_len, uint64_t h, uint64_t w, uint32_t mode, uint32_t method, int32_t *xy_ptr, size_t xy_len, int32_t *meta_ptr, size_t meta_len, uint64_t *sizes_ptr, size_t sizes_len);
+extern int32_t ms_draw(uint8_t *img_ptr, size_t img_len, uint64_t h, uint64_t w, const uint8_t *color_ptr, size_t color_len, const int32_t *xy_ptr, size_t xy_len);
+extern int32_t ms_geometry(const int32_t *xy_ptr, size_t xy_len, uint32_t closed, double *out_ptr, size_t out_len);
 extern int32_t ms_label(const uint8_t *src_ptr, size_t src_len, uint64_t h, uint64_t w, uint32_t connectivity, int32_t *labels_ptr, size_t labels_len);
 extern int32_t ms_measure(const uint8_t *src_ptr, size_t src_len, uint64_t h, uint64_t w, uint64_t *dst_ptr, size_t dst_len);
 extern int32_t ms_morph(const uint8_t *src_ptr, size_t src_len, uint64_t h, uint64_t w, const uint8_t *kernel_ptr, size_t kernel_len, uint64_t kh, uint64_t kw, uint32_t dilate, uint8_t *dst_ptr, size_t dst_len);

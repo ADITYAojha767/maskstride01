@@ -40,3 +40,16 @@ for (let iter = 0; iter < 6; ++iter) {
 }
 assert.throws(()=>vision.threshold(pixels,42),RangeError);
 console.log("Vision API, memory reuse and component counts verified");
+
+const shape = {width:7,height:7,data:new Uint8Array(49).fill(255)};
+for (let y=1;y<=5;y++) shape.data.fill(0,y*7+1,y*7+6);
+shape.data[24]=1;
+const {contours,hierarchy}=vision.findContours(shape);
+assert.equal(contours.length,3);
+assert.deepEqual(Array.from(hierarchy),[-1,-1,1,-1,-1,-1,2,0,-1,-1,-1,1]);
+assert.equal(vision.contourArea(contours[0],true),-36);
+assert.equal(vision.arcLength(contours[0],true),24);
+const grid={width:81,height:81,data:new Uint8Array(81*81)};
+for(let y=0;y<81;y+=2)for(let x=0;x<81;x+=2) grid.data[y*81+x]=1;
+assert.equal(vision.findContours(grid,0,1).contours.length,41*41);
+console.log("Nested contours, geometry and capacity retry verified");

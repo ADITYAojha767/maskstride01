@@ -39,6 +39,7 @@ def validate(img):
     np.testing.assert_allclose(centers, rc[mapping], rtol=0, atol=1e-10, equal_nan=True)
     np.testing.assert_equal(ms.measure(mask), (cv.countNonZero(mask), cv.boundingRect(mask)))
     np.testing.assert_array_equal(ms.cvtColor(img, 40), cv.cvtColor(img, 40))
+    np.testing.assert_array_equal(ms.threshold(mask, 90, 255, 0)[1], cv.threshold(mask, 90, 255, 0)[1])
     return mask
 
 
@@ -51,7 +52,7 @@ def run(archive, rounds):
     if len(photos) != 8:
         raise ValueError("Expected eight photographs")
     masks = [validate(i) for i in photos]
-    results = {"platform": platform.system(), "cpu": platform.processor(), "python": platform.python_version(),
+    results = {"buffer_adapter": ms._buffers is not None, "platform": platform.system(), "cpu": platform.processor(), "python": platform.python_version(),
                "numpy": np.__version__, "maskstride": ms.__version__, "opencv": cv.__version__,
                "opencv_package": importlib.metadata.version("opencv-python-headless"),
                "images": [list(i.shape) for i in photos], "rounds": rounds, "cases": {}}

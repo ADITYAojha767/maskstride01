@@ -53,11 +53,19 @@ async function lab() {
 async function compare() {
   const results = await (await fetch("./scores.json")).json();
   const draw = () => {
-    const entry = results.find(r => r.case === $("workload").value && r.mode === $("mode").value);
+    const name = $("workload").value;
+    const image = results.some(r => r.case === name && r.mode === "image");
+    $("modeLabel").hidden = image;
+    $("mode").disabled = image;
+    const root = "https://github.com/Bloodstride-Labs/maskstride/blob/v0.3.0/";
+    $("methodLink").href = root + (image ? "docs/vision.md#measurements" : "BENCHMARKS.md");
+    $("dataLink").href = root + (image ? "vision-results.json" : "results.json");
+    $("rounds").textContent = (image ? 100 : 30) + " samples per method";
+    const entry = results.find(r => r.case === name && r.mode === (image ? "image" : $("mode").value));
     const idx = Number($("stat").value);
     const times = Object.entries(entry.stats).map(([name, v]) => [name, v[idx]]).sort((a,b) => a[1]-b[1]);
     $("chart").replaceChildren();
-    $("caption").textContent = entry.pairs.toLocaleString("en-US") + " pair" + (entry.pairs === 1 ? "" : "s")
+    $("caption").textContent = (image ? entry.images + (name === "segment" ? " photos" : " masks") : entry.pairs.toLocaleString("en-US") + " pair" + (entry.pairs === 1 ? "" : "s"))
       + " · " + ["Median", "95th percentile"][idx] + " latency · Lower is better";
     for (const [name, time] of times) {
       const row = document.createElement("div");
@@ -69,6 +77,9 @@ async function compare() {
       row.append(label,bar,value); $("chart").append(row);
     }
     $("detail").textContent = {
+      "segment":"Grayscale conversion, Otsu thresholding, 3 × 3 opening, labels, bounding boxes, areas and centroids. Decoding is excluded.",
+      "measure":"Count foreground pixels and compute their bounding rectangle in eight masks derived from COCO8-Seg photos.",
+      "threshold":"Apply a fixed binary cutoff to eight masks. OpenCV had the lower p95 despite a slightly higher median.",
       "COCO8-Seg":"Eight separate scenes at 640 × 640. Each labeled mask is compared with shifted copies of masks from its own scene. Predictions are synthetic.",
       "Single":"One 128 × 128 pair. Call overhead can dominate small inputs.",
       "Objects":"Two batches of 16 synthetic circles at 512 × 512.",
@@ -94,9 +105,9 @@ lab().catch(() => {
 compare().catch(() => { $("caption").textContent = "Could not load results. See the raw data below."; });
 
 const commands = {
-  pip: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0-py3-none-win_amd64.whl", "Windows x64 · x86-64-v3"],
-  linux: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0-py3-none-linux_x86_64.whl", "Ubuntu 24.04 · x86-64-v3"],
-  npm: ["npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0.tgz", "WebAssembly SIMD · Vision + IoU"],
+  pip: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0-cp311-abi3-win_amd64.whl", "CPython 3.11+ · Windows x86-64-v3"],
+  linux: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0-cp311-abi3-linux_x86_64.whl", "CPython 3.11+ · Ubuntu x86-64-v3"],
+  npm: ["npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0/maskstride-0.3.0.tgz", "WebAssembly SIMD · Vision + IoU"],
   git: ["git clone https://github.com/Bloodstride-Labs/maskstride.git", "Build with Blood 0.0.25"]
 };
 const tabs = document.querySelectorAll("[data-install]");

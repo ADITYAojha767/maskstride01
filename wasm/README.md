@@ -1,5 +1,7 @@
 # Maskstride for WebAssembly SIMD
 
+[Interactive image and video lab](https://maskstride.vercel.app/#vision) · [Source](https://github.com/Bloodstride-Labs/maskstride/tree/v0.3.0/wasm)
+
 This thin JavaScript binding runs the same Blood kernel as the native Maskstride library. The overlap entry point supports one pair of equal-size, flattened binary masks, up to 64 MiB each. Nonzero bytes are foreground. Empty foreground on both sides scores zero.
 
 ```js
@@ -26,3 +28,14 @@ console.log(ms.connectedComponents(binary).count); // 2 including background
 ```
 
 Pass tightly packed Uint8Array or Uint8ClampedArray data with positive width and height. The adapter infers one, three or four channels and caps images at 16,777,216 pixels. Convert to grayscale for threshold, measure, erode, dilate and connectedComponents. Erosion and dilation use a 3 × 3 square. For automatic thresholding call `ms.threshold(gray, 0, 255, ms.THRESH_OTSU)`. Each output owns a copy independent of the WebAssembly heap.
+
+## Contours in 0.3.0
+
+```js
+const { contours, hierarchy } = ms.findContours(binary, ms.RETR_TREE, ms.CHAIN_APPROX_SIMPLE);
+for (const points of contours) {
+  console.log(ms.contourArea(points), ms.arcLength(points, true));
+}
+```
+
+Curves are flat Int32Array pairs in x,y order. The hierarchy contains next, previous, first child and parent indexes per curve. Contour extraction accepts single-channel masks up to 4,194,304 pixels. The JavaScript adapter provides kernels, while camera consent, video decoding and stream cleanup belong to the host. See the example in site/workbench.mjs.

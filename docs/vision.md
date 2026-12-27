@@ -1,4 +1,4 @@
-# Image processing with Maskstride 0.2.0
+# Image processing with Maskstride 0.3.0
 
 [Image lab](https://maskstride.vercel.app/#vision) · [Python interface](../maskstride.py) · [Blood pixel kernels](../native/vision.blood) · [Component labeling](../native/regions.blood)
 
@@ -61,21 +61,23 @@ print(count, box, ms.pairwise(blue, clean)[0, 0])
 | `connectedComponents`, `connectedComponentsWithStats` | Choose 4 or 8 neighbors by keyword. Labels are int32. Background is label 0 and included in the count. Stats rows contain left, top, width, height and area. Centers are float64 (x, y). Empty background has NaN coordinates. Numeric label order may differ from OpenCV. |
 | `resize` | Nearest neighbor, `dsize=(width, height)`. Integer floor mapping avoids fractional drift. OpenCV may round a boundary differently at some scale ratios. |
 
-Strided arrays are copied when required. The adapter accepts unsigned 8-bit arrays with one, three or four channels. Single-channel-only operations expect H × W. The overlap interface also accepts booleans and N × H × W stacks. The functions allocate new outputs. There are no camera, GUI, DNN, arbitrary-depth, contour tracing or video codec APIs. Only the documented OpenCV-style subset is supported.
+Strided arrays are copied when required. The adapter accepts unsigned 8-bit arrays with one, three or four channels. Single-channel-only operations expect H × W. The overlap interface also accepts booleans and N × H × W stacks. The functions allocate new outputs. See [video and contours](video-and-contours.md) for capture, encoding and outline extraction. GUI, DNN and arbitrary-depth pixel APIs are outside the supported subset.
 
 ## Measurements
 
 Eight [COCO8-Seg](https://docs.ultralytics.com/datasets/segment/coco8-seg/) photographs, original sizes, same decoded BGR bytes, one CPU method at a time on an Intel Core i5-13420H running Windows, Python 3.12.15, Blood 0.0.25, OpenCV 5.1.0.95, NumPy 2.5.5. OpenCV threads set to one, OpenCL off. The harness checks grayscale segmentation results, HSV conversion, labels up to an ID permutation, region statistics, centroids and bounds before timing. The timed threshold-only case consumes the binary masks. End-to-end processing starts from photographs.
 
-Times below are milliseconds per batch of eight. Each method gets three warmups and 30 interleaved calls with alternating first position. The timer includes Python calls, output allocation and computation. File decoding, setup and validation are excluded. Lower times are better.
+Times below are milliseconds per batch of eight. Each method gets three warmups and 100 interleaved calls with alternating first position. The timer includes Python calls, output allocation and computation. File decoding, setup and validation are excluded. Lower times are better.
 
 | Operation | Maskstride median | OpenCV median | Maskstride p95 | OpenCV p95 |
 | --- | ---: | ---: | ---: | ---: |
-| Count and bounding rectangle | 1.116 | 0.876 | 1.901 | 1.543 |
-| Binary threshold | 1.068 | 0.698 | 2.045 | 1.234 |
-| Gray → Otsu → 3 × 3 opening → labels, stats and centers | 86.733 | 55.949 | 123.879 | 81.619 |
+| Count and bounding rectangle | 0.442 | 0.708 | 1.689 | 2.507 |
+| Binary threshold | 0.369 | 0.384 | 0.666 | 0.609 |
+| Gray → Otsu → 3 × 3 opening → labels, stats and centers | 36.323 | 47.161 | 45.434 | 59.305 |
 
-OpenCV led these three workloads. For this release, choose Maskstride for its reusable mask representation and integrated overlap API. The [v0.1.0 overlap results](../BENCHMARKS.md) cover a different task. Neither test establishes general performance.
+Maskstride 0.3.0 beat the OpenCV medians on these three cases. OpenCV had a lower p95 on binary thresholding. The 0.015 ms median difference there is small enough to be sensitive to CPU scheduling and power state. These results use the compiled CPython buffer adapter. The image kernels run in Blood on one CPU thread. They do not measure codec, camera or contour performance.
+
+[Previous 0.2.0 data](vision-0.2.0.json) · [Overlap comparison](../BENCHMARKS.md)
 
 [Raw measurements](../vision-results.json) · [Runner](../vision_benchmark.py)
 
@@ -84,7 +86,7 @@ python -m pip install -r bench-requirements.txt
 python build.py
 python -m unittest -v
 curl -fL https://github.com/ultralytics/assets/releases/download/v0.0.0/coco8-seg.zip -o coco8-seg.zip
-python vision_benchmark.py coco8-seg.zip --rounds 30
+python vision_benchmark.py coco8-seg.zip --rounds 100
 ```
 
 The runner validates the archive checksum. The photographs are not redistributed. These timings apply to this sample on this machine.
