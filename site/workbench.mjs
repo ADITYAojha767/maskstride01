@@ -233,6 +233,7 @@ el("saveMask").onclick=()=>cleanCanvas.toBlob(blob=>{
     el("photoNote").textContent="PNG export failed. Your image and settings are unchanged — try again.";
     return;
   }
+  el("photoNote").textContent="PNG ready. Download requested.";
   const a=document.createElement("a");
   a.href=URL.createObjectURL(blob);
   a.download="maskstride-mask.png";

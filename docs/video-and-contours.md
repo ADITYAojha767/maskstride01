@@ -72,4 +72,8 @@ curves, _ = ms.findContours(crop, ms.RETR_EXTERNAL, ms.CHAIN_APPROX_SIMPLE, offs
 rect = ms.boundingRect(curves[0])  # (6, 4, 4, 3) in full-image coordinates
 canvas = np.zeros((12, 16, 3), dtype=np.uint8)
 ms.drawContours(canvas, curves, -1, (0, 255, 0), thickness=1)
+assert rect == (6, 4, 4, 3)
+assert tuple(canvas[4, 6]) == (0, 255, 0)
 ```
+
+The contour already contains the full-image coordinates. Adding the crop origin again would shift the outline four columns right and three rows down.
