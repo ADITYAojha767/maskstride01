@@ -1,0 +1,41 @@
+name: Publish Maskstride 0.3.0 to PyPI
+
+# Only publish the two verified artifacts of this release. Never build or
+# check out the source tree in a job that can mint a PyPI credential.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: maskstride-pypi
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'Bloodstride-Labs/maskstride' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/maskstride/0.3.0/
+    permissions:
+      id-token: write
+    steps:
+      - name: Fetch and verify release wheels
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir dist
+          cd dist
+          base=https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.3.0
+          windows=maskstride-0.3.0-cp311-abi3-win_amd64.whl
+          linux=maskstride-0.3.0-cp311-abi3-manylinux_2_36_x86_64.manylinux_2_39_x86_64.whl
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 "$base/$windows" -o "$windows"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 "$base/$linux" -o "$linux"
+          echo "767a16e7c300a6582a9c4b33bf277d68d1378dc245fe16e16964c7fb57f54d81  $windows" | sha256sum -c -
+          echo "0ea45dc72d9490c60560a69ae5caddb08488c640207c20fe99e3c81954b2fb13  $linux" | sha256sum -c -
+      - name: Publish verified distributions with PyPI Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          skip-existing: true
