@@ -34,3 +34,4 @@ export async function load(bytes) {
     }
   };
 }
+export { loadVision } from "./vision.mjs";

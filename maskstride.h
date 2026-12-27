@@ -22,9 +22,18 @@
 extern "C" {
 #endif
 
+extern int32_t ms_bytes(const uint8_t *a_ptr, size_t a_len, const uint8_t *b_ptr, size_t b_len, uint32_t op, uint8_t *dst_ptr, size_t dst_len);
+extern int32_t ms_color(const uint8_t *src_ptr, size_t src_len, uint32_t channels, uint32_t code, uint8_t *dst_ptr, size_t dst_len);
+extern int32_t ms_label(const uint8_t *src_ptr, size_t src_len, uint64_t h, uint64_t w, uint32_t connectivity, int32_t *labels_ptr, size_t labels_len);
+extern int32_t ms_measure(const uint8_t *src_ptr, size_t src_len, uint64_t h, uint64_t w, uint64_t *dst_ptr, size_t dst_len);
+extern int32_t ms_morph(const uint8_t *src_ptr, size_t src_len, uint64_t h, uint64_t w, const uint8_t *kernel_ptr, size_t kernel_len, uint64_t kh, uint64_t kw, uint32_t dilate, uint8_t *dst_ptr, size_t dst_len);
 extern int32_t ms_pack(const uint8_t *data_ptr, size_t data_len, uint64_t h, uint64_t w, uint64_t *dst_ptr, size_t dst_len);
 extern int32_t ms_pairwise(const uint64_t *a_ptr, size_t a_len, const uint64_t *b_ptr, size_t b_len, uint64_t h, uint64_t w, uint32_t mode, double *scores_ptr, size_t scores_len);
+extern int32_t ms_range(const uint8_t *src_ptr, size_t src_len, const uint8_t *lo_ptr, size_t lo_len, const uint8_t *hi_ptr, size_t hi_len, uint8_t *dst_ptr, size_t dst_len);
+extern int32_t ms_resize(const uint8_t *src_ptr, size_t src_len, uint64_t h, uint64_t w, uint64_t c, uint64_t dh, uint64_t dw, uint8_t *dst_ptr, size_t dst_len);
 extern int32_t ms_single(const uint8_t *a_ptr, size_t a_len, const uint8_t *b_ptr, size_t b_len, uint32_t mode, double *score_ptr, size_t score_len);
+extern int32_t ms_stats(const int32_t *labels_ptr, size_t labels_len, uint64_t h, uint64_t w, int32_t *stats_ptr, size_t stats_len, double *centers_ptr, size_t centers_len);
+extern int32_t ms_threshold(const uint8_t *src_ptr, size_t src_len, uint8_t cut, uint8_t high, uint32_t mode, uint8_t *dst_ptr, size_t dst_len);
 
 /* Embedding runtime: a foreign thread registers its exit hook (its arena is adopted
    by its first allocation), and every refused call leaves a zero sentinel plus this

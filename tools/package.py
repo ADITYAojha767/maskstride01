@@ -9,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 DEST = ROOT / "dist"
 DEST.mkdir(exist_ok=True)
-version = "0.1.0"
+version = "0.2.0"
 
 if platform.machine().lower() not in ("x86_64", "amd64"):
     raise SystemExit("Release packaging currently supports x86-64 only")
@@ -27,12 +27,13 @@ with TemporaryDirectory(dir=DEST) as work:
     (meta / "METADATA").write_text(f"""Metadata-Version: 2.4
 Name: maskstride
 Version: {version}
-Summary: Pairwise segmentation mask overlap in Blood for x86-64-v3 CPUs
+Summary: Computer vision and mask overlap in Blood for x86-64-v3 CPUs
 Author: Harshit Gupta
 License-Expression: MIT
 Project-URL: Source, https://github.com/Bloodstride-Labs/maskstride
 Requires-Python: >=3.10
 Requires-Dist: numpy>=1.26
+Requires-Dist: Pillow>=11
 Description-Content-Type: text/markdown
 
 Requires an x86-64-v3 CPU (including AVX2). See the repository for benchmarks and examples.

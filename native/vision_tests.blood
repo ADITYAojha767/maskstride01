@@ -1,0 +1,42 @@
+namespace maskstride
+
+test "BGR primaries convert to HSV and luminance" {
+    let src: Vec<u8> = [255, 0, 0, 0, 255, 0, 0, 0, 255]
+    let g = Vec.filled<u8>(3, 0)
+    assert color(src, 3, 6, mut g) == 1
+    assert g[0] == 29 && g[1] == 150 && g[2] == 76
+    let hsv = Vec.filled<u8>(9, 0)
+    assert color(src, 3, 40, mut hsv) == 1
+    assert hsv[0] == 120 && hsv[3] == 60 && hsv[6] == 0
+}
+
+test "binary threshold is strict and color bounds are inclusive" {
+    let src: Vec<u8> = [0, 30, 31, 255]
+    let mask = Vec.filled<u8>(4, 1)
+    assert threshold(src, 30, 200, 0, mut mask) == 31
+    assert mask[0] == 0 && mask[1] == 0 && mask[2] == 200 && mask[3] == 200
+    let lo: Vec<u8> = [30]
+    let hi: Vec<u8> = [31]
+    assert in_range(src, lo, hi, mut mask) == 1
+    assert mask[0] == 0 && mask[1] == 255 && mask[2] == 255 && mask[3] == 0
+}
+
+test "components on diagonal meet only with eight neighbors" {
+    let src: Vec<u8> = [1, 0, 0, 2]
+    let ids = Vec.filled<i32>(4, 8)
+    assert label(src, 2, 2, 4, mut ids) == 3
+    assert label(src, 2, 2, 8, mut ids) == 2
+    let stats = Vec.filled<i32>(10, 0)
+    let centers = Vec.filled<f64>(4, 0.0)
+    assert statistics(ids, 2, 2, mut stats, mut centers) == 1
+    assert stats[9] == 2 && centers[2] == 0.5 && centers[3] == 0.5
+}
+
+test "dimensions and empty kernels are rejected" {
+    let src = Vec.filled<u8>(9, 3)
+    let dst = Vec.filled<u8>(9, 0)
+    let empty = Vec.filled<u8>(9, 0)
+    assert morph(src, 3, 3, empty, 3, 3, 1, mut dst) == -1
+    assert nearest(src, 3, 3, 1, 4, 4, mut dst) == -1
+    assert threshold(src, 0, 1, 25, mut dst) == -1
+}

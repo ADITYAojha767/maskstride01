@@ -1,0 +1,233 @@
+namespace maskstride
+
+// Pixel operations accept tightly packed uint8 images. Every writable slice is
+// checked before the first store. Shape limits keep label indices in i32.
+priv fn geometry(h: u64, w: u64, n: u64) -> bool {
+    h > 0 && w > 0 && h <= 2147483647 && w <= 2147483647 && h * w == n && n <= 2147483647
+}
+
+@inline(always)
+priv fn hsv(r: u8, g: u8, b: u8, mut out: [u8], pos: u64) {
+    let v = std.num.max(r, std.num.max(g, b)).to_u64()
+    let d = v - std.num.min(r, std.num.min(g, b)).to_u64()
+    out[pos + 2] = v.to_u8()
+    if d == 0 {
+        out[pos] = 0
+        out[pos + 1] = 0
+        return
+    }
+    // Twelve fraction bits, as in the standard 8-bit HSV representation.
+    let s = ((255 * 4096 + v / 2) / v * d + 2048) >> 12
+    let sector = if r.to_u64() == v { g.to_i64() - b.to_i64() }
+        else if g.to_u64() == v { b.to_i64() - r.to_i64() + 2 * d.to_i64() }
+        else { r.to_i64() - g.to_i64() + 4 * d.to_i64() }
+    let scale = (30 * 4096 + d / 2) / d
+    let hue = (sector * scale.to_i64() + 2048 + 180 * 4096) / 4096
+    out[pos] = (hue % 180).to_u8()
+    out[pos + 1] = s.to_u8()
+}
+
+/// Convert byte images. Code numbers match the supported cvtColor operations.
+@export("ms_color")
+pub fn color(src: [u8], channels: u32, code: u32, mut dst: [u8]) -> i32 {
+    if channels != 1 && channels != 3 && channels != 4 { return -1 }
+    let c = channels.to_u64()
+    if src.len == 0 || src.len % c != 0 { return -1 }
+    let count = src.len / c
+    if count > 2147483647 { return -1 }
+    if code == 8 {
+        if c != 1 || dst.len != count * 3 { return -1 }
+        for i in 0..count {
+            dst[i * 3] = src[i]
+            dst[i * 3 + 1] = src[i]
+            dst[i * 3 + 2] = src[i]
+        }
+        return 1
+    }
+    let gray = code == 6 || code == 7 || code == 10 || code == 11
+    let swap = code == 4
+    if c == 1 || (!gray && !swap && code != 40 && code != 41) { return -1 }
+    let expected = if gray { count } else { count * 3 }
+    if dst.len != expected { return -1 }
+    let red: u64 = if code == 7 || code == 11 || code == 41 { 0 } else { 2 }
+    for i in 0..count {
+        let j = i * c
+        let r = src[j + red]
+        let g = src[j + 1]
+        let b = src[j + 2 - red]
+        if gray {
+            let sum = r.to_u32() * 9798 + g.to_u32() * 19235 + b.to_u32() * 3735
+            dst[i] = ((sum + 16384) >> 15).to_u8()
+        } else if swap {
+            dst[i * 3] = r
+            dst[i * 3 + 1] = g
+            dst[i * 3 + 2] = b
+        } else {
+            hsv(r, g, b, mut dst, i * 3)
+        }
+    }
+    1
+}
+
+/// Inclusive lower and upper bounds in the source channel order.
+@export("ms_range")
+pub fn in_range(src: [u8], lo: [u8], hi: [u8], mut dst: [u8]) -> i32 {
+    if lo.len == 0 || lo.len > 4 || lo.len != hi.len || dst.len > 2147483647 ||
+        dst.len == 0 || src.len != dst.len * lo.len { return -1 }
+    for i in 0..dst.len {
+        let ok = true
+        for k in 0..lo.len {
+            let value = src[i * lo.len + k]
+            if value < lo[k] || value > hi[k] { ok = false }
+        }
+        dst[i] = if ok { 255 } else { 0 }
+    }
+    1
+}
+
+priv fn otsu(src: [u8]) -> u8 {
+    let bins = Vec.filled<u64>(256, 0)
+    let total: u64 = 0
+    for value in src {
+        let j = value.to_u64()
+        bins[j] += 1
+        total += j
+    }
+    let mass: u64 = 0
+    let left: u64 = 0
+    let best: f64 = -1.0
+    let cut: u8 = 0
+    for i in 0..256 {
+        mass += bins[i]
+        left += i * bins[i]
+        if mass > 0 && mass < src.len {
+            let right = src.len - mass
+            let delta = left.to_f64() / mass.to_f64() - (total - left).to_f64() / right.to_f64()
+            let variance = mass.to_f64() * right.to_f64() * delta * delta
+            if variance > best {
+                best = variance
+                cut = i.to_u8()
+            }
+        }
+    }
+    cut
+}
+
+/// Returns the selected threshold plus one. Zero is reserved for ABI traps.
+@export("ms_threshold")
+pub fn threshold(src: [u8], cut: u8, high: u8, mode: u32, mut dst: [u8]) -> i32 {
+    let kind = mode & 7
+    if mode > 12 || kind > 4 || src.len == 0 || src.len > 2147483647 || dst.len != src.len { return -1 }
+    let level = if mode >= 8 { otsu(src) } else { cut }
+    let start: u64 = 0
+    if kind <= 1 {
+        let yes: u8 = if kind == 0 { high } else { 0 }
+        let no: u8 = if kind == 0 { 0 } else { high }
+        for i in 0..(src.len / 32) {
+            let pos = i * 32
+            let v = std.simd.u8x32.load_slice(src, pos)
+            let out = std.simd.boolx32.select_u8(v > level, yes, no)
+            std.simd.u8x32.store_slice(out, mut dst, pos)
+        }
+        start = src.len - src.len % 32
+    }
+    for i in start..src.len {
+        let v = src[i]
+        dst[i] = if kind == 2 { std.num.min(v, level) }
+            else if kind == 3 || kind == 4 {
+                if (v > level) == (kind == 3) { v } else { 0 }
+            } else if (v > level) == (kind == 0) { high } else { 0 }
+    }
+    level.to_i32() + 1
+}
+
+@export("ms_bytes")
+pub fn combine(a: [u8], b: [u8], op: u32, mut dst: [u8]) -> i32 {
+    if a.len != b.len || dst.len != a.len || op > 5 { return -1 }
+    for i in 0..a.len {
+        let x = a[i]
+        let y = b[i]
+        dst[i] = if op == 0 { x & y } else if op == 1 { x | y }
+            else if op == 2 { x ^ y } else if op == 3 { x ^ 255 }
+            else if x > y { x - y } else if op == 5 { 0 } else { y - x }
+    }
+    1
+}
+
+// Reduce an entire row of set bits in groups of 64. The final word may
+// overlap the next row in storage, so tail() masks the unused bits.
+@export("ms_measure")
+pub fn measure(src: [u8], h: u64, w: u64, mut dst: [u64]) -> i32 {
+    if !geometry(h, w, src.len) || dst.len != 5 { return -1 }
+    let x0 = w
+    let x1: u64 = 0
+    let y0 = h
+    let y1: u64 = 0
+    let area: u64 = 0
+    for y in 0..h {
+        for k in 0..((w + 63) / 64) {
+            let x = k * 64
+            let pos = y * w + x
+            let bits = if w - x >= 64 { block(src, pos) } else { tail(src, pos, w - x) }
+            if bits != 0 {
+                area += bits.popcount()
+                x0 = std.num.min(x0, x + bits.trailing_zeros())
+                x1 = std.num.max(x1, x + 64 - bits.leading_zeros())
+                y0 = std.num.min(y0, y)
+                y1 = y + 1
+            }
+        }
+    }
+    dst[0] = area
+    dst[1] = if area == 0 { 0 } else { x0 }
+    dst[2] = if area == 0 { 0 } else { y0 }
+    dst[3] = if area == 0 { 0 } else { x1 - x0 }
+    dst[4] = if area == 0 { 0 } else { y1 - y0 }
+    1
+}
+
+// A centered, odd structuring element with OpenCV's neutral exterior.
+// For a full 3x3 element the inner 32 pixels are reduced together.
+@export("ms_morph")
+pub fn morph(src: [u8], h: u64, w: u64, kernel: [u8], kh: u64, kw: u64,
+             dilate: u32, mut dst: [u8]) -> i32 {
+    if !geometry(h, w, src.len) || dst.len != src.len || dilate > 1 ||
+        kw > 63 || kh > 63 || kw % 2 == 0 || kh % 2 == 0 || kernel.len != kw * kh { return -1 }
+    let active: u64 = 0
+    for v in kernel { if v != 0 { active += 1 } }
+    if active == 0 { return -1 }
+    let neutral: u8 = if dilate == 1 { 0 } else { 255 }
+    for y in 0..h {
+        let x: u64 = 0
+        while x < w {
+            if active == 9 && kw == 3 && kh == 3 && y > 0 && y + 1 < h && x > 0 && x + 32 < w {
+                let acc = std.simd.u8x32.splat(neutral)
+                for j in 0..3 {
+                    let start = (y + j - 1) * w + x - 1
+                    for i in 0..3 {
+                        let part = std.simd.u8x32.load_slice(src, start + i)
+                        acc = if dilate == 1 { std.simd.u8x32.max(acc, part) } else { std.simd.u8x32.min(acc, part) }
+                    }
+                }
+                std.simd.u8x32.store_slice(acc, mut dst, y * w + x)
+                x += 32
+            } else {
+                let value = neutral
+                for j in 0..kh {
+                    if y + j >= kh / 2 && y + j < h + kh / 2 {
+                        let pos = (y + j - kh / 2) * w
+                        for i in 0..kw {
+                            if kernel[j * kw + i] != 0 && x + i >= kw / 2 && x + i < w + kw / 2 {
+                                let v = src[pos + x + i - kw / 2]
+                                value = if dilate == 1 { std.num.max(value, v) } else { std.num.min(value, v) }
+                            }
+                        }
+                    }
+                }
+                dst[y * w + x] = value
+                x += 1
+            }
+        }
+    }
+    1
+}

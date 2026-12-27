@@ -1,6 +1,6 @@
 # Maskstride for WebAssembly SIMD
 
-This thin JavaScript binding runs the same Blood kernel as the native Maskstride library. It supports one pair of equal-size, flattened binary masks, up to 64 MiB each. Nonzero bytes are foreground. Empty foreground on both sides scores zero.
+This thin JavaScript binding runs the same Blood kernel as the native Maskstride library. The overlap entry point supports one pair of equal-size, flattened binary masks, up to 64 MiB each. Nonzero bytes are foreground. Empty foreground on both sides scores zero.
 
 ```js
 import { load } from "maskstride";
@@ -12,3 +12,17 @@ console.log(overlap(a, b, "dice"));  // 0.5
 ```
 
 Requires a WebAssembly SIMD runtime. In a browser, serve the wasm file adjacent to index.mjs or pass its ArrayBuffer to load. Node.js 18+ reads the adjacent file automatically. For the full matrix API use the [native package](https://github.com/Bloodstride-Labs/maskstride).
+
+## Image operations
+
+```js
+import { loadVision } from "maskstride";
+const ms = await loadVision();
+const rgb = { width: 2, height: 1, data: Uint8Array.of(255, 0, 0, 0, 255, 0) };
+const gray = ms.cvtColor(rgb, ms.COLOR_RGB2GRAY);
+const [cutoff, binary] = ms.threshold(gray, 100);
+console.log(ms.measure(binary)); // count 1 and box [1, 0, 1, 1]
+console.log(ms.connectedComponents(binary).count); // 2 including background
+```
+
+Pass tightly packed Uint8Array or Uint8ClampedArray data with positive width and height. The adapter infers one, three or four channels and caps images at 16,777,216 pixels. Convert to grayscale for threshold, measure, erode, dilate and connectedComponents. Erosion and dilation use a 3 × 3 square. For automatic thresholding call `ms.threshold(gray, 0, 255, ms.THRESH_OTSU)`. Each output owns a copy independent of the WebAssembly heap.

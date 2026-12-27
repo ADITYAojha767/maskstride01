@@ -6,6 +6,12 @@ Maskstride helps developers compare the shapes that segmentation models find in 
 
 The initial design targets that one operation through a Python interface and a native Blood library. The benchmark includes an existing Rust package as an independent comparison.
 
+## Image processing in 0.2.0
+
+The image adapter normalizes strided byte arrays and handles file I/O through Pillow. Blood converts the pixels to grayscale or HSV, selects foreground, applies optional morphology and measures the resulting mask. Connected components use horizontal intervals and a union-find table. A second scan gathers areas, bounding rectangles and coordinate sums. The native output includes background, labels, per-label statistics and centroids.
+
+The browser and npm adapter instantiate the compiled Blood WebAssembly kernel. Each image result is copied into its own typed array before native storage is released. The image lab decodes locally with browser codecs and limits the longest side to 1,280 pixels. See [the supported subset](docs/vision.md).
+
 ## The first use case
 
 A tracker has 40 masks from the previous frame and 55 from the current one. It needs 2,200 overlap scores. Maskstride can prepare the current frame once, compare it with the previous frame and reuse it on the next call. The tracker owns identity assignment and decides what score is good enough for a match.

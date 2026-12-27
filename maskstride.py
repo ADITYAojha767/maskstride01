@@ -7,7 +7,7 @@ import sys
 
 import numpy as np
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 
 @lru_cache(maxsize=1)
@@ -24,7 +24,19 @@ def _load():
     lib.ms_pack.argtypes = [ptr, n, n, n, ptr, n]
     lib.ms_pairwise.argtypes = [ptr, n, ptr, n, n, n, C.c_uint32, ptr, n]
     lib.ms_single.argtypes = [ptr, n, ptr, n, C.c_uint32, ptr, n]
-    for fn in (lib.ms_pack, lib.ms_pairwise, lib.ms_single):
+    u, byte = C.c_uint32, C.c_uint8
+    lib.ms_color.argtypes = [ptr, n, u, u, ptr, n]
+    lib.ms_threshold.argtypes = [ptr, n, byte, byte, u, ptr, n]
+    lib.ms_range.argtypes = [ptr, n] * 4
+    lib.ms_bytes.argtypes = [ptr, n, ptr, n, u, ptr, n]
+    lib.ms_measure.argtypes = [ptr, n, n, n, ptr, n]
+    lib.ms_morph.argtypes = [ptr, n, n, n, ptr, n, n, n, u, ptr, n]
+    lib.ms_label.argtypes = [ptr, n, n, n, u, ptr, n]
+    lib.ms_stats.argtypes = [ptr, n, n, n, ptr, n, ptr, n]
+    lib.ms_resize.argtypes = [ptr, n, n, n, n, n, n, ptr, n]
+    for fn in (lib.ms_pack, lib.ms_pairwise, lib.ms_single, lib.ms_color,
+               lib.ms_threshold, lib.ms_range, lib.ms_bytes, lib.ms_measure,
+               lib.ms_morph, lib.ms_label, lib.ms_stats, lib.ms_resize):
         fn.restype = C.c_int32
     lib.blood_last_trap_code.argtypes = []
     lib.blood_last_trap_code.restype = C.c_int32
@@ -65,7 +77,7 @@ class Packed:
 
 
 def pack(masks):
-    """Snapshot one HÃ—W mask or NÃ—HÃ—W masks. Every nonzero byte is foreground."""
+    """Snapshot one HxW mask or NxHxW masks. Every nonzero byte is foreground."""
     a = np.asarray(masks)
     if a.dtype not in (np.uint8, np.bool_):
         raise TypeError("Expected uint8 or bool masks. Threshold probabilities first.")
@@ -128,3 +140,256 @@ def blocks(left, right, *, rows=128, metric="iou"):
     for start in range(0, n, rows):
         part = a._words[start:start + rows]
         yield start, pairwise(Packed(part, (len(part), h, w)), b, metric=metric)
+
+
+# OpenCV-style entry points. The Python layer checks metadata, allocates arrays
+# and translates statuses. Calls use the same kernels exported for WebAssembly.
+COLOR_BGR2RGB = COLOR_RGB2BGR = 4
+COLOR_BGR2GRAY, COLOR_RGB2GRAY = 6, 7
+COLOR_GRAY2BGR = COLOR_GRAY2RGB = 8
+COLOR_BGRA2GRAY, COLOR_RGBA2GRAY = 10, 11
+COLOR_BGR2HSV, COLOR_RGB2HSV = 40, 41
+THRESH_BINARY, THRESH_BINARY_INV, THRESH_TRUNC, THRESH_TOZERO, THRESH_TOZERO_INV = range(5)
+THRESH_OTSU = 8
+MORPH_ERODE, MORPH_DILATE, MORPH_OPEN, MORPH_CLOSE = range(4)
+MORPH_GRADIENT, MORPH_TOPHAT, MORPH_BLACKHAT = 4, 5, 6
+CC_STAT_LEFT, CC_STAT_TOP, CC_STAT_WIDTH, CC_STAT_HEIGHT, CC_STAT_AREA = range(5)
+IMREAD_GRAYSCALE, IMREAD_COLOR, IMREAD_UNCHANGED = 0, 1, -1
+INTER_NEAREST = 0
+CV_32S = 4
+
+
+def _integer(value, low, high, label):
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise TypeError(f"{label} must be an integer")
+    if not low <= int(value) <= high:
+        raise ValueError(f"{label} must be between {low} and {high}")
+    return int(value)
+
+
+def _image(src, gray=False):
+    a = np.asarray(src)
+    if a.dtype != np.uint8:
+        raise TypeError("Expected a uint8 image")
+    if not gray and a.ndim == 3 and a.shape[-1] == 1:
+        a = a[:, :, 0]
+    if a.ndim != 2 and (gray or a.ndim != 3 or a.shape[-1] not in (3, 4)):
+        raise ValueError("Expected HxW" if gray else "Expected HxW, HxWx3 or HxWx4")
+    if not a.size or a.shape[0] * a.shape[1] > 2147483647:
+        raise ValueError("Image is empty or too large")
+    return np.ascontiguousarray(a)
+
+
+def _ref(a):
+    return a.ctypes.data, a.size
+
+
+def cvtColor(src, code):
+    """Convert BGR/RGB(A) to gray or HSV, swap R/B, or expand gray to BGR."""
+    a = _image(src)
+    c = 1 if a.ndim == 2 else a.shape[-1]
+    code = _integer(code, 0, 41, "code")
+    if code not in (4, 6, 7, 8, 10, 11, 40, 41) or ((c == 1) != (code == 8)):
+        raise ValueError("Unsupported color conversion or channel count")
+    shape = a.shape[:2] if code in (6, 7, 10, 11) else (*a.shape[:2], 3)
+    out = np.empty(shape, np.uint8)
+    lib = _load()
+    _check(lib.ms_color(*_ref(a), c, code, *_ref(out)), lib)
+    return out
+
+
+def threshold(src, thresh, maxval, type=THRESH_BINARY):
+    """Return (chosen cutoff, result). Otsu is available on grayscale input."""
+    mode = _integer(type, 0, 12, "type")
+    if mode & 7 > 4:
+        raise ValueError("Unknown threshold mode")
+    a = _image(src, gray=bool(mode & THRESH_OTSU))
+    if not np.isfinite(thresh) or not np.isfinite(maxval) or not 0 <= thresh <= 255:
+        raise ValueError("Provide finite values and a threshold in [0, 255]")
+    cut = int(thresh)
+    high = int(round(min(255, max(0, maxval))))
+    out = np.empty_like(a)
+    lib = _load()
+    n = lib.ms_threshold(*_ref(a), cut, high, mode, *_ref(out))
+    if n <= 0:
+        _check(n, lib)
+    return float(n - 1), out
+
+
+def inRange(src, lowerb, upperb):
+    """Select pixels inside an inclusive per-channel uint8 interval."""
+    a = _image(src)
+    c = 1 if a.ndim == 2 else a.shape[2]
+
+    def bound(value):
+        b = np.atleast_1d(value)
+        if b.shape != (c,) or b.dtype.kind not in "iu" or np.any(b < 0) or np.any(b > 255):
+            raise ValueError(f"Provide {c} integer bounds in [0, 255]")
+        return np.ascontiguousarray(b, dtype=np.uint8)
+
+    low, high = bound(lowerb), bound(upperb)
+    out = np.empty(a.shape[:2], np.uint8)
+    lib = _load()
+    _check(lib.ms_range(*_ref(a), *_ref(low), *_ref(high), *_ref(out)), lib)
+    return out
+
+
+def _combine(src1, src2, op):
+    a = _image(src1)
+    b = a if op == 3 else _image(src2)
+    if a.shape != b.shape:
+        raise ValueError("Source images must have identical shapes")
+    out = np.empty_like(a)
+    lib = _load()
+    _check(lib.ms_bytes(*_ref(a), *_ref(b), op, *_ref(out)), lib)
+    return out
+
+
+def bitwise_and(src1, src2):
+    return _combine(src1, src2, 0)
+
+
+def bitwise_or(src1, src2):
+    return _combine(src1, src2, 1)
+
+
+def bitwise_xor(src1, src2):
+    return _combine(src1, src2, 2)
+
+
+def bitwise_not(src):
+    return _combine(src, None, 3)
+
+
+def absdiff(src1, src2):
+    return _combine(src1, src2, 4)
+
+
+def measure(src):
+    """Compute count and (x, y, width, height) in one SIMD pass."""
+    a = _image(src, gray=True)
+    out = np.empty(5, np.uint64)
+    lib = _load()
+    _check(lib.ms_measure(*_ref(a), *a.shape, *_ref(out)), lib)
+    return int(out[0]), tuple(map(int, out[1:]))
+
+
+def countNonZero(src):
+    return measure(src)[0]
+
+
+def boundingRect(src):
+    return measure(src)[1]
+
+
+def morphologyEx(src, op, kernel=None, *, iterations=1):
+    """Centered grayscale morphology with an odd, flat kernel and neutral border."""
+    a = _image(src, gray=True)
+    op = _integer(op, 0, 6, "op")
+    iterations = _integer(iterations, 0, 2147483647, "iterations")
+    k = np.ones((3, 3), np.uint8) if kernel is None else np.asarray(kernel)
+    if (k.ndim != 2 or any(x > 63 or x % 2 == 0 for x in k.shape)
+            or k.dtype.kind not in "biu" or not k.any()):
+        raise ValueError("Expected a nonempty odd kernel, maximum 63x63")
+    k = np.ascontiguousarray(k != 0, dtype=np.uint8)
+    lib = _load()
+
+    def apply(img, dilate):
+        if not iterations:
+            return img.copy()
+        tmp = np.empty_like(img)
+        spare = np.empty_like(img) if iterations > 1 else None
+        for _ in range(iterations):
+            _check(lib.ms_morph(*_ref(img), *img.shape, *_ref(k), *k.shape,
+                                dilate, *_ref(tmp)), lib)
+            img, tmp, spare = tmp, spare, tmp
+        return img
+
+    if op <= 1:
+        return apply(a, op)
+    if op == MORPH_GRADIENT:
+        return _combine(apply(a, 1), apply(a, 0), 5)
+    closing = int(op in (MORPH_CLOSE, MORPH_BLACKHAT))
+    target = apply(apply(a, closing), 1 - closing)
+    if op <= MORPH_CLOSE:
+        return target
+    return _combine(a, target, 5) if op == MORPH_TOPHAT else _combine(target, a, 5)
+
+
+def erode(src, kernel=None, *, iterations=1):
+    return morphologyEx(src, MORPH_ERODE, kernel, iterations=iterations)
+
+
+def dilate(src, kernel=None, *, iterations=1):
+    return morphologyEx(src, MORPH_DILATE, kernel, iterations=iterations)
+
+
+def connectedComponents(image, *, connectivity=8, ltype=CV_32S):
+    """Return the label count (including background) and row-major int32 labels."""
+    a = _image(image, gray=True)
+    if connectivity not in (4, 8) or ltype != CV_32S:
+        raise ValueError("Expected 4 or 8 neighbors and CV_32S output")
+    labels = np.empty(a.shape, np.int32)
+    lib = _load()
+    count = lib.ms_label(*_ref(a), *a.shape, int(connectivity), *_ref(labels))
+    if count <= 0:
+        _check(count, lib)
+    return count, labels
+
+
+def connectedComponentsWithStats(image, *, connectivity=8, ltype=CV_32S):
+    """Return count, labels, [left, top, width, height, area] rows and (x,y) centers."""
+    count, labels = connectedComponents(image, connectivity=connectivity, ltype=ltype)
+    stats = np.empty((count, 5), np.int32)
+    centers = np.empty((count, 2), np.float64)
+    lib = _load()
+    _check(lib.ms_stats(*_ref(labels), *labels.shape, *_ref(stats), *_ref(centers)), lib)
+    return count, labels, stats, centers
+
+
+def resize(src, dsize, *, interpolation=INTER_NEAREST):
+    """Resize (width, height) with exact integer nearest-neighbor mapping."""
+    a = _image(src)
+    if interpolation != INTER_NEAREST or len(dsize) != 2:
+        raise ValueError("Use (width, height) and INTER_NEAREST")
+    w, h = (_integer(n, 1, 2147483647, "size") for n in dsize)
+    if h * w > 2147483647:
+        raise ValueError("Image too large")
+    c = 1 if a.ndim == 2 else a.shape[2]
+    out = np.empty((h, w, *a.shape[2:]), np.uint8)
+    lib = _load()
+    _check(lib.ms_resize(*_ref(a), *a.shape[:2], c, h, w, *_ref(out)), lib)
+    return out
+
+
+def imread(filename, flags=IMREAD_COLOR):
+    """Decode an 8-bit image using Pillow codecs. An unreadable file returns None."""
+    from PIL import Image, ImageOps
+    if flags not in (IMREAD_COLOR, IMREAD_GRAYSCALE, IMREAD_UNCHANGED):
+        raise ValueError("Unsupported read mode")
+    try:
+        with Image.open(filename) as img:
+            if flags == IMREAD_UNCHANGED:
+                if img.mode == "L":
+                    return np.array(img)
+                if "A" in img.getbands() or "transparency" in img.info:
+                    return np.array(img.convert("RGBA"))[:, :, [2, 1, 0, 3]].copy()
+            else:
+                img = ImageOps.exif_transpose(img)
+            rgb = np.asarray(img.convert("RGB"))
+            return cvtColor(rgb, COLOR_RGB2GRAY if flags == IMREAD_GRAYSCALE else COLOR_RGB2BGR)
+    except OSError:
+        return None
+
+
+def imwrite(filename, img):
+    """Encode a uint8 grayscale, BGR or BGRA image using a Pillow codec."""
+    from PIL import Image
+    a = _image(img)
+    if a.ndim == 3:
+        a = cvtColor(a, COLOR_BGR2RGB) if a.shape[2] == 3 else a[:, :, [2, 1, 0, 3]].copy()
+    try:
+        Image.fromarray(a).save(filename)
+    except OSError:
+        return False
+    return True

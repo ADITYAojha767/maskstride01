@@ -1,0 +1,146 @@
+namespace maskstride
+
+// Each maximal nonzero horizontal interval gets one provisional label.
+// Merging toward the smaller root retains first-pixel order even after a
+// component bridges multiple runs on the preceding scanline.
+priv fn root_of(mut parent: Vec<i32>, id: i32) -> i32 {
+    let r = id
+    while parent[r.to_u64()] != r {
+        let next = parent[r.to_u64()]
+        let grand = parent[next.to_u64()]
+        parent[r.to_u64()] = grand
+        r = grand
+    }
+    r
+}
+
+@export("ms_label")
+pub fn label(src: [u8], h: u64, w: u64, connectivity: u32, mut labels: [i32]) -> i32 {
+    if !geometry(h, w, src.len) || labels.len != src.len ||
+        (connectivity != 4 && connectivity != 8) { return -1 }
+    let parent: Vec<i32> = [0]
+    for y in 0..h {
+        let row = y * w
+        let x: u64 = 0
+        while x < w {
+            if src[row + x] == 0 {
+                labels[row + x] = 0
+                x += 1
+            } else {
+                let left = x
+                while x < w && src[row + x] != 0 { x += 1 }
+                let id: i32 = 0
+                if y > 0 {
+                    let from = if connectivity == 8 && left > 0 { left - 1 } else { left }
+                    let to = if connectivity == 8 && x < w { x + 1 } else { x }
+                    let prev: i32 = 0
+                    for j in from..to {
+                        let above = labels[row - w + j]
+                        if above != 0 && above != prev {
+                            let other = root_of(mut parent, above)
+                            if id == 0 { id = other }
+                            else if id != other {
+                                let small = std.num.min(id, other)
+                                parent[std.num.max(id, other).to_u64()] = small
+                                id = small
+                            }
+                        }
+                        prev = above
+                    }
+                }
+                if id == 0 {
+                    id = parent.len().to_i32()
+                    parent.push(id)
+                }
+                for j in left..x { labels[row + j] = id }
+            }
+        }
+    }
+    // All non-root parents have smaller indices and are already compacted.
+    let next: i32 = 1
+    for i in 1..parent.len() {
+        let p = parent[i].to_u64()
+        if p == i {
+            parent[i] = next
+            next += 1
+        } else {
+            let compact = parent[p]
+            parent[i] = compact
+        }
+    }
+    for i in 0..labels.len {
+        let id = labels[i].to_u64()
+        labels[i] = parent[id]
+    }
+    next
+}
+
+// The first pass accumulates half-open extents and coordinate sums.
+// Each result row contains left, top, width, height and pixel count.
+@export("ms_stats")
+pub fn statistics(labels: [i32], h: u64, w: u64, mut stats: [i32], mut centers: [f64]) -> i32 {
+    if !geometry(h, w, labels.len) || stats.len == 0 || stats.len % 5 != 0 { return -1 }
+    let n = stats.len / 5
+    if n > labels.len + 1 || centers.len != 2 * n { return -1 }
+    for i in 0..n {
+        stats[i * 5] = w.to_i32()
+        stats[i * 5 + 1] = h.to_i32()
+        stats[i * 5 + 2] = 0
+        stats[i * 5 + 3] = 0
+        stats[i * 5 + 4] = 0
+        centers[i * 2] = 0.0
+        centers[i * 2 + 1] = 0.0
+    }
+    for y in 0..h {
+        let row = y * w
+        let x: u64 = 0
+        while x < w {
+            let start = x
+            let id = labels[row + x]
+            if id < 0 || id.to_u64() >= n { return -1 }
+            x += 1
+            while x < w && labels[row + x] == id { x += 1 }
+            let width = x - start
+            let a = id.to_u64() * 5
+            let b = id.to_u64() * 2
+            stats[a] = std.num.min(stats[a], start.to_i32())
+            stats[a + 1] = std.num.min(stats[a + 1], y.to_i32())
+            stats[a + 2] = std.num.max(stats[a + 2], x.to_i32())
+            stats[a + 3] = (y + 1).to_i32()
+            stats[a + 4] += width.to_i32()
+            centers[b] += ((start + x - 1) * width / 2).to_f64()
+            centers[b + 1] += (y * width).to_f64()
+        }
+    }
+    for i in 0..n {
+        let p = i * 5
+        let count = stats[p + 4]
+        if count > 0 {
+            stats[p + 2] -= stats[p]
+            stats[p + 3] -= stats[p + 1]
+            centers[i * 2] = centers[i * 2] / count.to_f64()
+            centers[i * 2 + 1] = centers[i * 2 + 1] / count.to_f64()
+        } else {
+            stats[p] = -1
+            stats[p + 1] = 2147483647
+            centers[i * 2] = std.f64.NAN
+            centers[i * 2 + 1] = std.f64.NAN
+        }
+    }
+    1
+}
+
+@export("ms_resize")
+pub fn nearest(src: [u8], h: u64, w: u64, c: u64, dh: u64, dw: u64, mut dst: [u8]) -> i32 {
+    if c == 0 || c > 4 || src.len % c != 0 || dst.len % c != 0 ||
+        !geometry(h, w, src.len / c) || !geometry(dh, dw, dst.len / c) { return -1 }
+    for y in 0..dh {
+        let row = (y * h / dh) * w
+        for x in 0..dw {
+            let p = (row + x * w / dw) * c
+            let q = (y * dw + x) * c
+            for k in 0..c { dst[q + k] = src[p + k] }
+        }
+    }
+    1
+}

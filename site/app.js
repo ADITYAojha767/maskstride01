@@ -94,9 +94,9 @@ lab().catch(() => {
 compare().catch(() => { $("caption").textContent = "Could not load results. See the raw data below."; });
 
 const commands = {
-  pip: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0-py3-none-win_amd64.whl", "Windows x64 · x86-64-v3"],
-  linux: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0-py3-none-linux_x86_64.whl", "Ubuntu 24.04 · x86-64-v3"],
-  npm: ["npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0.tgz", "WebAssembly SIMD · Single pairs"],
+  pip: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0-py3-none-win_amd64.whl", "Windows x64 · x86-64-v3"],
+  linux: ["python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0-py3-none-linux_x86_64.whl", "Ubuntu 24.04 · x86-64-v3"],
+  npm: ["npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0.tgz", "WebAssembly SIMD · Vision + IoU"],
   git: ["git clone https://github.com/Bloodstride-Labs/maskstride.git", "Build with Blood 0.0.25"]
 };
 const tabs = document.querySelectorAll("[data-install]");

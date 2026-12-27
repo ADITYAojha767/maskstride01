@@ -1,23 +1,43 @@
 <a href="https://maskstride.vercel.app/"><img src="docs/overlap.svg" width="100%" alt="Maskstride — open the live website"></a>
 
-[![Check](https://github.com/Bloodstride-Labs/maskstride/actions/workflows/check.yml/badge.svg)](https://github.com/Bloodstride-Labs/maskstride/actions/workflows/check.yml) · [Live demo](https://maskstride.vercel.app/#demo) · [Downloads](https://github.com/Bloodstride-Labs/maskstride/releases/latest) · [Benchmarks](BENCHMARKS.md) · [Architecture](ARCHITECTURE.md)
+[![Check](https://github.com/Bloodstride-Labs/maskstride/actions/workflows/check.yml/badge.svg)](https://github.com/Bloodstride-Labs/maskstride/actions/workflows/check.yml) · [Image lab](https://maskstride.vercel.app/#vision) · [Mask overlap](https://maskstride.vercel.app/#demo) · [Downloads](https://github.com/Bloodstride-Labs/maskstride/releases/latest) · [Benchmarks](BENCHMARKS.md) · [Architecture](ARCHITECTURE.md)
 
-**Pairwise IoU and Dice for segmentation masks, written in Blood.** Compare predicted objects with labeled masks or carry a prepared batch from one video frame into the next. The Python interface accepts NumPy arrays. The same Blood code runs in the browser through WebAssembly.
+**Maskstride is a computer vision library written in Blood.** Select colors, segment images, clean binary masks, label connected components, and score entire batches with IoU and Dice. The Python interface accepts NumPy arrays. The same Blood code runs in the browser through WebAssembly.
 
 ## Try it
 
-Install from the GitHub release. Both Python wheels require an x86-64-v3 CPU and 64-bit Python 3.10 or later. The Linux wheel was built and tested on Ubuntu 24.04 and makes no manylinux compatibility claim. The npm archive uses WebAssembly SIMD and exposes single-pair scores. See [the JavaScript example](wasm/README.md).
+Install from the GitHub release. Both Python wheels require an x86-64-v3 CPU and 64-bit Python 3.10 or later. The Linux wheel was built and tested on Ubuntu 24.04 and makes no manylinux compatibility claim. The npm archive uses WebAssembly SIMD and exposes image processing and single-pair scores. See [the JavaScript example](wasm/README.md).
 
 ```sh
 # Windows
-python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0-py3-none-win_amd64.whl
+python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0-py3-none-win_amd64.whl
 # Linux
-python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0-py3-none-linux_x86_64.whl
+python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0-py3-none-linux_x86_64.whl
 ```
 
 ```sh
-npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.1.0/maskstride-0.1.0.tgz
+npm install https://github.com/Bloodstride-Labs/maskstride/releases/download/v0.2.0/maskstride-0.2.0.tgz
 ```
+
+### Process a photograph
+
+```python
+import maskstride as ms
+
+bgr = ms.imread("photo.jpg")
+if bgr is None:
+    raise FileNotFoundError("photo.jpg")
+gray = ms.cvtColor(bgr, ms.COLOR_BGR2GRAY)
+cutoff, binary = ms.threshold(gray, 0, 255, ms.THRESH_BINARY | ms.THRESH_OTSU)
+mask = ms.morphologyEx(binary, ms.MORPH_OPEN)
+n, labels, stats, centers = ms.connectedComponentsWithStats(mask)
+print(n - 1, "foreground regions", ms.measure(mask))
+ms.imwrite("mask.png", mask)
+```
+
+[Supported operations and differences from OpenCV](docs/vision.md) · [Command-line example](segment.py) · [Release notes](CHANGELOG.md)
+
+OpenCV is used only for reference tests. The native kernels process uint8 images. Pillow provides file decoding and encoding. From a clone, run `python segment.py photo.jpg mask.png` to create a binary mask and print a JSON report.
 
 ### Portable Windows folder
 
@@ -46,9 +66,13 @@ for start, rows in ms.blocks(previous, current, rows=1):
 - Use H × W or N × H × W bool or uint8 arrays. Nonzero means foreground. Threshold floating-point model outputs first. Strided arrays may require a copy.
 - Matrices are float64. Each row corresponds to a left mask and each column to a right mask. Both masks empty gives zero. Spatial dimensions must match and be positive. Empty batches are supported.
 - `pack` takes an immutable snapshot. Keep the original arrays unchanged during a call. `blocks` bounds output allocation by row count. Use `packed.areas` and `packed.nbytes` to inspect a batch.
-- This early release handles binary masks on CPU. It leaves model inference, tracking assignments and COCO crowd rules to the caller.
+- This CPU release handles uint8 images and binary masks. It leaves model inference, tracking assignments and COCO crowd rules to the caller.
 
 ## Performance
+
+**Image processing in 0.2.0.** On eight COCO8-Seg photographs the complete grayscale, Otsu, opening and connected-region pipeline took 86.73 ms in Maskstride and 55.95 ms in OpenCV. [Reproduce the comparison](docs/vision.md#measurements).
+
+### Mask overlap measurements from 0.1.0
 
 On an Intel Core i5-13420H with Windows, the raw-input benchmark scored 184 pairs across eight COCO8-Seg scenes. It uses real labels and synthetic shifts. Times are medians of 30 samples and include preparation.
 

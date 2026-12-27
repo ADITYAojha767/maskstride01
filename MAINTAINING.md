@@ -6,7 +6,7 @@ The maintainers of Bloodstride Labs own the native package, bindings and release
 
 1. Add a small case demonstrating the behavior. Check direct, packed and blockwise paths where applicable.
 2. Run `python build.py` and `python -m unittest -v`. Do not mix the compiler stores of two separate checkouts.
-3. Rebuild WebAssembly from the README after changing the kernel. Copy the resulting `site/maskstride.wasm` into `wasm/`. Run `node verify_wasm.js` and `node wasm/test.mjs`.
+3. Rebuild WebAssembly from the README after changing the kernel. Copy the resulting `site/maskstride.wasm` into `wasm/`. Keep wasm/vision.mjs and site/vision.mjs synchronized. Run `node verify_wasm.js` and `node wasm/test.mjs`.
 4. For performance changes, rerun all workloads. Save new raw data separately. Explain the previous result, regression cases and any machine or version changes. Update the README, tables and site summary from the same measurements.
 5. Preview `site/` with a local server. Check the mask slider, copy controls, benchmark selectors and mobile navigation. Keep the source and release links working.
 
