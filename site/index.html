@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maskstride — Segmentation mask overlap in Blood</title>
+<meta name="description" content="Compute pairwise IoU and Dice for segmentation masks in Blood. Try the live WebAssembly demo and explore reproducible CPU benchmarks.">
+<meta name="theme-color" content="#0c0b11">
+<meta property="og:title" content="Maskstride by Bloodstride Labs">
+<meta property="og:description" content="Move a mask, measure the overlap and inspect CPU benchmarks against five existing alternatives.">
+<meta property="og:type" content="website">
+<link rel="icon" href="./icon.png"><link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header><div class="wrap bar">
+<a class="brand" href="#"><img src="./logo.png" alt="" width="40" height="40">Maskstride</a>
+<nav><a href="#bench">Benchmarks</a><a href="#start">Get started</a>
+<a class="gh" href="https://github.com/Bloodstride-Labs/maskstride">GitHub ↗</a></nav>
+</div></header>
+<main class="wrap">
+<section class="hero">
+<div class="intro">
+<p class="tag"><i></i> Bloodstride Labs &nbsp;/&nbsp; v0.1.0</p>
+<h1>Measure mask<br><em>overlap.</em></h1>
+<p class="lead">Compare segmentation masks with pixel-level precision. Compute IoU and Dice on the CPU, from one pair to a batch of thousands.</p>
+<div class="actions"><a class="primary" href="#start">Get started &nbsp;↓</a><a class="border" href="https://github.com/Bloodstride-Labs/maskstride">☆ &nbsp; Star on GitHub</a></div>
+<p class="sub">Written in Blood &nbsp; / &nbsp; NumPy interface &nbsp; / &nbsp; MIT</p>
+</div>
+<div class="demo">
+<div class="demohead"><b>Overlap lab</b><small id="engine">Loading Blood…</small></div>
+<div class="stage"><canvas id="scene" width="480" height="272" aria-label="Two segmentation masks. The ivory region is shared by both masks."></canvas>
+<div class="legend"><span>Reference</span><span>Prediction</span><span>Overlap</span></div></div>
+<div class="demofoot"><div class="metrics"><div>IoU <strong id="iou">—</strong></div><div>Dice <strong id="dice">—</strong></div></div>
+<div class="control"><label for="offset">Mask offset <output id="distance">24 px</output></label><input id="offset" type="range" min="0" max="80" value="24" disabled></div></div>
+<p id="notice" role="status">Drag the slider to change the prediction. All calculations run locally.</p>
+</div>
+</section>
+<section class="bench" id="bench">
+<div class="tag">01 &nbsp; / &nbsp; Performance</div>
+<h2>Compare the same masks.</h2><p class="body">Median time for a complete IoU matrix, including the Python call. Switch workloads to see where the trade-offs change.</p>
+<div class="inputs"><label>Workload<select id="workload"><option>COCO8-Seg</option><option value="Single">Single pair</option><option value="Objects">16 × 16 objects</option><option value="Crowded">32 × 32 objects</option><option value="Noise">Dense noise</option></select></label>
+<label>Preparation<select id="mode"><option value="raw">Both inputs raw</option><option value="prepared">Both inputs prepared</option><option value="tracking">One input prepared</option></select></label>
+<label>Statistic<select id="stat"><option value="0">Median</option><option value="1">95th percentile</option></select></label></div>
+<p id="caption" aria-live="polite"></p>
+<div id="chart" aria-live="polite"></div>
+<p class="note" id="detail"></p>
+<p class="note">Windows x64 · Intel Core i5-13420H · 30 samples per method · Lower is better. <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/BENCHMARKS.md">Methods and limitations ↗</a> &nbsp; <a href="https://github.com/Bloodstride-Labs/maskstride/blob/main/results.json">Raw data ↗</a></p>
+</section>
+<section id="start"><div class="tag">02 &nbsp; / &nbsp; Quick start</div><h2>From pixels to scores.</h2>
+<p class="body">Use the <a href="https://github.com/Bloodstride-Labs/maskstride/releases/latest">Windows build</a> with NumPy or <a href="https://github.com/Bloodstride-Labs/maskstride#build-from-source">build from source</a>. A nonzero byte marks a foreground pixel. Both masks must have the same height and width.</p>
+<div class="snippet"><div class="demohead"><b>Python · NumPy</b><button id="copy">Copy example</button></div><pre><code id="sample"><span>import</span> numpy <span>as</span> np
+<span>import</span> maskstride <span>as</span> ms
+
+a = np.array([[1, 1], [0, 0]], dtype=np.uint8)
+b = np.array([[0, 1], [1, 0]], dtype=np.uint8)
+
+print(ms.pairwise(a, b))                 <i># [[0.33333333]]</i>
+print(ms.pairwise(a, b, metric="dice"))  <i># [[0.5]]</i></code></pre></div>
+<p class="note">Reuse a batch with <code>ms.pack()</code> or stream the matrix with <code>ms.blocks()</code>. Two empty masks score zero.</p>
+</section>
+</main>
+<footer><div class="wrap bar"><a href="https://github.com/Bloodstride-Labs" class="brand"><img src="./logo.png" alt="" width="34" height="34">Bloodstride Labs</a><a href="https://github.com/Bloodstride-Labs/.github/blob/main/PROJECTS.md">Project briefs ↗</a><a href="https://github.com/Bloodstride-Labs/maskstride/issues">Give feedback ↗</a></div></footer>
+<script src="./app.js" defer></script>
+</body></html>
