@@ -10,10 +10,45 @@ from pathlib import Path
 import maskstride as ms
 
 
+class CrossingCounter:
+    """Count changes of side relative to an oriented infinite line in image space."""
+
+    def __init__(self, line):
+        if (not isinstance(line, (list, tuple)) or len(line) != 4
+                or any(type(v) is not int or abs(v) > 2147483647 for v in line)
+                or tuple(line[:2]) == tuple(line[2:])):
+            raise ValueError("Use two distinct int32 pixel coordinates")
+        self.line = tuple(line)
+        self.last = {}
+        self.counts = {"positive": 0, "negative": 0}
+
+    def observe(self, event):
+        key = event["id"]
+        if event["event"] == "exit":
+            self.last.pop(key, None)
+            return None
+        x, y = event["centroid"]
+        x0, y0, x1, y1 = self.line
+        cross = (x1-x0)*(y-y0) - (y1-y0)*(x-x0)
+        if cross == 0:
+            return None
+        positive = cross > 0
+        previous = self.last.get(key)
+        self.last[key] = (positive, event["frame"])
+        if previous is None or positive == previous[0]:
+            return None
+        direction = "positive" if positive else "negative"
+        self.counts[direction] += 1
+        return {"direction": direction, "previous_frame": previous[1]}
+
+
 def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v", fps=None,
             threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1, expected_frames=None,
-            verify_output=False, coverage=None, max_bad_run=0, roi=None):
+            verify_output=False, coverage=None, max_bad_run=0, roi=None, line=None):
     """Stream to private staging paths and publish only fully flushed outputs."""
+    if line is not None and tracks is None:
+        raise ValueError("Line crossings require a tracking output")
+    crossings = CrossingCounter(line) if line is not None else None
     if roi is not None:
         if (not isinstance(roi, (tuple, list)) or len(roi) != 4
                 or any(type(x) is not int or x < 0 for x in roi)
@@ -50,7 +85,7 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
         summary, shape = _encode(cap, video, mode=mode, min_area=min_area, limit=limit, codec=codec, fps=fps,
                           threshold=threshold, tracks=events, min_iou=min_iou,
                           max_missed=max_missed, min_pixels=min_pixels,
-                          coverage=coverage, max_bad_run=max_bad_run, roi=roi)
+                          coverage=coverage, max_bad_run=max_bad_run, roi=roi, crossings=crossings)
         if expected_frames is not None and summary["frames"] != expected_frames:
             raise ValueError(f"Expected {expected_frames} frames, decoded {summary['frames']}")
         if verify_output:
@@ -75,7 +110,7 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
 
 
 def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks,
-            min_iou, max_missed, min_pixels, coverage, max_bad_run, roi):
+            min_iou, max_missed, min_pixels, coverage, max_bad_run, roi, crossings):
     """Write silent constant-frame-rate output. Memory use is bounded by frame size.
 
     threshold is a fixed cutoff in [0, 255] for every frame. None picks one per frame with Otsu.
@@ -139,6 +174,10 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
                                              f" for {current} consecutive frames")
                 if tracker:
                     for event in tracker.push(result):
+                        if crossings is not None:
+                            crossing = crossings.observe(event)
+                            if crossing:
+                                event["crossing"] = crossing
                         print(json.dumps(event, allow_nan=False), file=stream)
                 if mode == "outline":
                     curves, _ = ms.findContours(result, ms.RETR_EXTERNAL, ms.CHAIN_APPROX_SIMPLE)
@@ -161,6 +200,9 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
     if roi is not None:
         summary["roi"] = list(roi)
         summary["coordinates"] = "crop"
+    if crossings is not None:
+        summary["crossings"] = dict(crossings.counts)
+        summary["line"] = list(crossings.line)
     return summary, (h, w)
 
 
@@ -208,7 +250,11 @@ def main():
     parser.add_argument("--max-bad-run", type=int, default=0, help="Consecutive out-of-range frames allowed")
     parser.add_argument("--roi", type=int, nargs=4, metavar=("X", "Y", "WIDTH", "HEIGHT"),
                         help="Crop each frame before processing. Track coordinates start at the crop origin.")
+    parser.add_argument("--line", nargs=4, type=int, metavar=("X0","Y0","X1","Y1"),
+                        help="Count track crossings of an oriented infinite line. Requires --tracks.")
     args = parser.parse_args()
+    if args.line is not None and args.tracks is None:
+        parser.error("--line requires --tracks")
     if args.expected_frames is not None and (args.expected_frames < 1 or
             (args.limit is not None and args.limit < args.expected_frames)):
         parser.error("Expected count must be positive and within --limit")
@@ -235,7 +281,7 @@ def main():
                                  threshold=args.threshold, tracks=args.tracks, min_iou=args.min_iou,
                                  max_missed=args.max_missed, min_pixels=args.min_pixels,
                                  expected_frames=args.expected_frames, verify_output=args.verify_output,
-                                 coverage=args.coverage, max_bad_run=args.max_bad_run, roi=args.roi)))
+                                 coverage=args.coverage, max_bad_run=args.max_bad_run, roi=args.roi, line=args.line)))
 
 
 if __name__ == "__main__":

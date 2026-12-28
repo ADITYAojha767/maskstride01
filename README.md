@@ -264,3 +264,11 @@ python process_video.py --pattern --limit 30 --roi 80 40 320 180 --mode mask --c
 ```
 
 The rectangle uses x, y, width and height in source pixels. The pipeline crops before thresholding, morphology, contours and tracking. Coverage is measured on the crop. Coordinates in the tracking sidecar refer to the crop. Add its origin to return to source coordinates. Every frame must contain the full rectangle. A later mismatch cancels both staged outputs. Some codecs require even dimensions.
+
+## Count objects crossing a line
+
+```sh
+python process_video.py --input clip.avi --mode mask --tracks events.jsonl --line 320 0 320 360 --output counted.mkv --codec FFV1
+```
+
+Pass two different points in frame coordinates, or crop coordinates with ROI. The infinite line uses the sign of the cross product from the first point toward the second. In the example, moving left is positive. A match changing sides gains a crossing field with direction and the previous off-line frame. On-line observations do not change the last side. A missed observation keeps history only while its track ID survives. Reversals count again, and the summary reports both directions. With no line the existing event format is unchanged. These are centroid transitions, not estimates of object identity accuracy.
