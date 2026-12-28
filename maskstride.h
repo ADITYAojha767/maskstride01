@@ -22,6 +22,7 @@
 extern "C" {
 #endif
 
+extern int32_t ms_associate(const int32_t *tracks_ptr, size_t tracks_len, const int32_t *boxes_ptr, size_t boxes_len, double threshold, int32_t *out_ptr, size_t out_len);
 extern int32_t ms_bytes(const uint8_t *a_ptr, size_t a_len, const uint8_t *b_ptr, size_t b_len, uint32_t op, uint8_t *dst_ptr, size_t dst_len);
 extern int32_t ms_color(const uint8_t *src_ptr, size_t src_len, uint32_t channels, uint32_t code, uint8_t *dst_ptr, size_t dst_len);
 extern int32_t ms_contours(const uint8_t *src_ptr, size_t src_len, uint64_t h, uint64_t w, uint32_t mode, uint32_t method, int32_t *xy_ptr, size_t xy_len, int32_t *meta_ptr, size_t meta_len, uint64_t *sizes_ptr, size_t sizes_len);

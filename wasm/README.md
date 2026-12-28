@@ -49,3 +49,11 @@ for (const points of contours) {
 ```
 
 Curves are flat Int32Array pairs in x,y order. The hierarchy contains next, previous, first child and parent indexes per curve. Contour extraction accepts single-channel masks up to 4,194,304 pixels. The JavaScript adapter provides kernels, while camera consent, video decoding and stream cleanup belong to the host. See the example in site/workbench.mjs.
+
+## Track a short sequence from a checkout
+
+Use Node 22+ with the current source tree. These APIs are newer than the 0.3.0 packages.
+
+For binary images call vision.measureComponents(image, 4 or 8). It reports foreground objects in label order, excluding background and holes. Object IDs are local to each frame. Create a persistent session with vision.createTracker({minIoU: 0.25, maxMissed: 1}). Push one array of [x,y,width,height] boxes per frame, including an empty list for a missed frame. Coordinates must be nonnegative signed 32-bit integers and sizes positive. Call finish() once at the end to flush active tracks.
+
+The Blood kernel projects each box with constant velocity from its last two observations. In ascending track ID order it takes the highest IoU still available at or above the threshold, breaking ties by detection order. This greedy policy can switch identities during merged detections, abrupt turns or long occlusions. It does not infer hidden objects. The tracker keeps at most 1,024 active tracks and accepts up to 1,024 detections per frame. Use a threshold in (0,1] and a missed-frame budget from 0 to 10,000. An invalid frame leaves the session unchanged.

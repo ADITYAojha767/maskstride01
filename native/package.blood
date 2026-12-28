@@ -1,5 +1,5 @@
 Package {
     name: "maskstride"
     version: "0.3.0"
-    ffi: Ffi { symbols: ["ms_contours", "ms_geometry", "ms_draw", "ms_label", "ms_stats", "ms_resize", "ms_bytes", "ms_color", "ms_measure", "ms_morph", "ms_pack", "ms_pairwise", "ms_range", "ms_single", "ms_threshold"] }
+    ffi: Ffi { symbols: ["ms_contours", "ms_geometry", "ms_draw", "ms_label", "ms_stats", "ms_resize", "ms_bytes", "ms_color", "ms_measure", "ms_morph", "ms_pack", "ms_pairwise", "ms_range", "ms_single", "ms_threshold", "ms_associate"] }
 }
