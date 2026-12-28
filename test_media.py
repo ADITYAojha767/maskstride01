@@ -110,6 +110,21 @@ class Media(unittest.TestCase):
             self.assertEqual(cap.read(), (False, None))
             self.assertIn("decode error", cap.last_error)
 
+    def test_expected_frames_controls_publication(self):
+        dest = self.folder / "verified.mkv"
+        events = self.folder / "tracks.jsonl"
+        for expected in (0, 2, 4):
+            with ms.VideoCapture.test_pattern((64, 48), 10, 3) as cap:
+                with self.assertRaises(ValueError):
+                    process_video.process(cap, dest, tracks=events, codec="FFV1",
+                                          expected_frames=expected)
+            self.assertEqual(list(self.folder.iterdir()), [])
+        with ms.VideoCapture.test_pattern((64, 48), 10, 5) as cap:
+            info = process_video.process(cap, dest, tracks=events, codec="FFV1",
+                                         expected_frames=3, limit=3)
+        self.assertEqual(info["frames"], 3)
+        self.assertTrue(dest.is_file() and events.is_file())
+
     def test_lossless_and_seek(self):
         rng = np.random.default_rng(320)
         frames = rng.integers(0, 256, (8, 35, 65, 3), np.uint8)

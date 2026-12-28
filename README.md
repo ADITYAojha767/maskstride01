@@ -84,6 +84,10 @@ python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/do
 
 [JavaScript examples](wasm/README.md) · [Image API](docs/vision.md) · [Camera, video and contours](docs/video-and-contours.md)
 
+## Reject incomplete video exports
+
+When a capture manifest specifies a frame count, pass `--expected-frames 795` or `expected_frames=795` to process. The count applies to the processed segment, including any explicit limit. A mismatch discards both staged outputs before either is published. This detects early EOF even when the decoder reports no error. The check does not detect dropped frames replaced by duplicates. Use an independent source count, particularly for variable-rate recordings.
+
 ## Track components through video
 
 From a current checkout, run python build.py first and install the media requirements. Try a camera-free lossless example with two fresh output paths.
