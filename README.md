@@ -77,6 +77,18 @@ python -m pip install https://github.com/Bloodstride-Labs/maskstride/releases/do
 
 [JavaScript examples](wasm/README.md) · [Image API](docs/vision.md) · [Camera, video and contours](docs/video-and-contours.md)
 
+## Track components through video
+
+From a current checkout, run python build.py first and install the media requirements. Try a camera-free lossless example with two fresh output paths.
+
+~~~sh
+python process_video.py --pattern --limit 60 --mode mask --threshold 127 --codec FFV1 --output segmented.mkv --tracks events.jsonl --min-pixels 16 --max-missed 2
+~~~
+
+Replace --pattern with --input clip.mp4 for a local recording. Omitting --threshold selects Otsu independently on each frame. A fixed integer from 0 to 255 selects pixels strictly above the cutoff before morphological opening. Gray mode bypasses segmentation and rejects both options. An output FPS override changes playback speed without adding or dropping frames.
+
+Each JSON line is a birth, match or exit, with zero-based frame and stable track ID. Bounds, centroid and area refer to the cleaned component mask. The pixel filter is independent of the outline area filter. Use ms.ComponentTracker directly to consume masks without writing video. The same native association rule and limits apply as in the JavaScript tracker. Frame size must stay fixed. Both outputs are streamed, so discard partial files if processing fails. No audio is copied.
+
 ## Process a video
 
 Generate a four-second test clip with traced outlines. This example leaves the camera off. Use a new output path.
