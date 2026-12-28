@@ -106,6 +106,16 @@ class Media(unittest.TestCase):
                 self.assertEqual(result["frames"], 1)
                 self.assertTrue(dest.is_file())
 
+    def test_output_rate_override(self):
+        path = self.folder / "faster.mkv"
+        with ms.VideoCapture.test_pattern((96, 64), 12, 4) as cap:
+            summary = process_video.process(cap, path, codec="FFV1", fps=24)
+            self.assertEqual(cap.get(ms.CAP_PROP_FPS), 12)
+        self.assertEqual((summary["frames"], summary["fps"]), (4, 24))
+        with ms.VideoCapture(path) as reader:
+            self.assertEqual(reader.get(ms.CAP_PROP_FPS), 24)
+            self.assertEqual(len(list(reader)), 4)
+
     def test_invalid(self):
         missing = ms.VideoCapture(self.folder / "missing.mp4")
         self.assertFalse(missing.isOpened())
