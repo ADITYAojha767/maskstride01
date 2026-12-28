@@ -11,8 +11,13 @@ import maskstride as ms
 
 
 def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v", fps=None,
-            threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1):
+            threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1, expected_frames=None):
     """Stream to private staging paths and publish only fully flushed outputs."""
+    if expected_frames is not None:
+        if type(expected_frames) is not int or expected_frames < 1:
+            raise ValueError("expected_frames must be a positive integer")
+        if limit is not None and limit < expected_frames:
+            raise ValueError("Frame limit is smaller than the expected count")
     path = Path(output).absolute()
     sidecar = Path(tracks).absolute() if tracks is not None else None
     if os.path.lexists(path):
@@ -29,6 +34,8 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
         summary = _encode(cap, video, mode=mode, min_area=min_area, limit=limit, codec=codec, fps=fps,
                           threshold=threshold, tracks=events, min_iou=min_iou,
                           max_missed=max_missed, min_pixels=min_pixels)
+        if expected_frames is not None and summary["frames"] != expected_frames:
+            raise ValueError(f"Expected {expected_frames} frames, decoded {summary['frames']}")
         # Hard links create names exclusively. Publish the video last so its
         # appearance is the completion signal for consumers of the two files.
         if events is not None:
@@ -130,7 +137,11 @@ def main():
     parser.add_argument("--min-iou", type=float, default=.25)
     parser.add_argument("--max-missed", type=int, default=1)
     parser.add_argument("--min-pixels", type=int, default=1)
+    parser.add_argument("--expected-frames", type=int, help="Require this many processed frames before publishing")
     args = parser.parse_args()
+    if args.expected_frames is not None and (args.expected_frames < 1 or
+            (args.limit is not None and args.limit < args.expected_frames)):
+        parser.error("Expected count must be positive and within --limit")
     if args.mode == "gray" and args.tracks is not None:
         parser.error("Tracking requires mask or outline mode")
     if args.list_cameras:
@@ -152,7 +163,8 @@ def main():
         print(json.dumps(process(cap, args.output, mode=args.mode, min_area=args.min_area,
                                  limit=args.limit, codec=args.codec, fps=args.fps,
                                  threshold=args.threshold, tracks=args.tracks, min_iou=args.min_iou,
-                                 max_missed=args.max_missed, min_pixels=args.min_pixels)))
+                                 max_missed=args.max_missed, min_pixels=args.min_pixels,
+                                 expected_frames=args.expected_frames)))
 
 
 if __name__ == "__main__":
