@@ -252,3 +252,7 @@ If Maskstride helps your work, [star the repository](https://github.com/Bloodstr
 ## Validate an encoded video before delivery
 
 Add `--verify-output` to the video command or pass `verify_output=True` to process. After the encoder closes, Maskstride decodes the staged file and checks every frame’s dimensions, frame count and playback rate (0.1 percent relative tolerance). Neither video nor tracking output is published on failure. This costs a second sequential decode and one frame of extra working storage. Use `--expected-frames` separately to catch a short input. These checks do not establish pixel accuracy or camera reliability.
+
+## Reject sustained blank or saturated segmentation
+
+Add `--coverage 0.01 0.95 --max-bad-run 4` to mask or outline processing to allow at most four consecutive frames outside the inclusive 1–95% foreground range. In Python supply coverage and max_bad_run to process. The Blood counter measures after morphology and before outlines. A passing frame resets the streak. Failure removes staged video and tracking outputs. On success the summary reports the extrema, total violations and longest streak. Choose limits on representative input. Empty masks can be correct, so this check is disabled by default.

@@ -12,8 +12,15 @@ import maskstride as ms
 
 def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v", fps=None,
             threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1, expected_frames=None,
-            verify_output=False):
+            verify_output=False, coverage=None, max_bad_run=0):
     """Stream to private staging paths and publish only fully flushed outputs."""
+    if coverage is not None:
+        if (mode == "gray" or not isinstance(coverage, (tuple, list)) or len(coverage) != 2
+                or not all(type(v) in (int, float) and 0 <= v <= 1 for v in coverage)
+                or coverage[0] > coverage[1]):
+            raise ValueError("Use ordered foreground fractions in [0, 1] for mask or outline mode")
+    if type(max_bad_run) is not int or max_bad_run < 0 or (max_bad_run and coverage is None):
+        raise ValueError("Use a nonnegative bad-frame allowance with coverage")
     if not isinstance(verify_output, bool):
         raise TypeError("verify_output must be a boolean")
     if expected_frames is not None:
@@ -36,7 +43,8 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
         events = temporary(sidecar) if sidecar is not None else None
         summary, shape = _encode(cap, video, mode=mode, min_area=min_area, limit=limit, codec=codec, fps=fps,
                           threshold=threshold, tracks=events, min_iou=min_iou,
-                          max_missed=max_missed, min_pixels=min_pixels)
+                          max_missed=max_missed, min_pixels=min_pixels,
+                          coverage=coverage, max_bad_run=max_bad_run)
         if expected_frames is not None and summary["frames"] != expected_frames:
             raise ValueError(f"Expected {expected_frames} frames, decoded {summary['frames']}")
         if verify_output:
@@ -61,7 +69,7 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
 
 
 def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks,
-            min_iou, max_missed, min_pixels):
+            min_iou, max_missed, min_pixels, coverage, max_bad_run):
     """Write silent constant-frame-rate output. Memory use is bounded by frame size.
 
     threshold is a fixed cutoff in [0, 255] for every frame. None picks one per frame with Otsu.
@@ -85,6 +93,8 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
     if not math.isfinite(rate) or rate <= 0:
         raise ValueError("Unknown frame rate. Provide --fps.")
     count, traced = 0, 0
+    current = longest = outside = 0
+    smallest, largest = 1.0, 0.0
     path = Path(output)
     if path.exists():
         raise FileExistsError(path)
@@ -104,6 +114,18 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
                 else:
                     _, mask = ms.threshold(gray, threshold, 255, ms.THRESH_BINARY)
                 result = ms.morphologyEx(mask, ms.MORPH_OPEN)
+                if coverage is not None:
+                    fraction = ms.countNonZero(result) / result.size
+                    smallest, largest = min(smallest, fraction), max(largest, fraction)
+                    if coverage[0] <= fraction <= coverage[1]:
+                        current = 0
+                    else:
+                        current += 1
+                        outside += 1
+                        longest = max(longest, current)
+                        if current > max_bad_run:
+                            raise ValueError(f"Foreground coverage outside range at frame {count + 1}"
+                                             f" for {current} consecutive frames")
                 if tracker:
                     for event in tracker.push(result):
                         print(json.dumps(event, allow_nan=False), file=stream)
@@ -121,7 +143,11 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
                 print(json.dumps(event, allow_nan=False), file=stream)
     if count == 0:
         raise ValueError("The source did not produce a frame")
-    return {"frames": count, "contours": traced, "fps": rate, "output": str(path)}, (h, w)
+    summary = {"frames": count, "contours": traced, "fps": rate, "output": str(path)}
+    if coverage is not None:
+        summary["coverage"] = dict(minimum=smallest, maximum=largest,
+                                   outside=outside, longest_run=longest)
+    return summary, (h, w)
 
 
 def _verify_output(path, expected, shape, rate):
@@ -163,6 +189,9 @@ def main():
     parser.add_argument("--expected-frames", type=int, help="Require this many processed frames before publishing")
     parser.add_argument("--verify-output", action="store_true",
                         help="Decode and validate the staged video before publishing")
+    parser.add_argument("--coverage", type=float, nargs=2, metavar=("MIN", "MAX"),
+                        help="Allowed foreground fraction after opening, inclusive")
+    parser.add_argument("--max-bad-run", type=int, default=0, help="Consecutive out-of-range frames allowed")
     args = parser.parse_args()
     if args.expected_frames is not None and (args.expected_frames < 1 or
             (args.limit is not None and args.limit < args.expected_frames)):
@@ -189,7 +218,8 @@ def main():
                                  limit=args.limit, codec=args.codec, fps=args.fps,
                                  threshold=args.threshold, tracks=args.tracks, min_iou=args.min_iou,
                                  max_missed=args.max_missed, min_pixels=args.min_pixels,
-                                 expected_frames=args.expected_frames, verify_output=args.verify_output)))
+                                 expected_frames=args.expected_frames, verify_output=args.verify_output,
+                                 coverage=args.coverage, max_bad_run=args.max_bad_run)))
 
 
 if __name__ == "__main__":
