@@ -4,6 +4,13 @@
 
 **Maskstride 0.3.0** is a computer vision library written in Blood. Open a camera or video, segment a frame, trace outlines and holes, and compare batches of masks with IoU or Dice. Try the [interactive lab](https://maskstride.vercel.app/#vision) with a local video. The browser processes the frames on your device.
 
+
+**[Open the workbench · Measure objects in a photo](https://maskstride.vercel.app/workbench/)**
+
+Separate foreground from background, inspect each detected object and download a binary PNG mask with a JSON measurement table. Use a PNG, JPEG or WebP up to four megapixels and 16 MiB. Bright or dark pixels can form the foreground. The area filter affects the table only.
+
+For a local preview, run `python -m http.server 8000 --bind 127.0.0.1 --directory site` from this checkout and open [the local workbench](http://127.0.0.1:8000/workbench/). Run `node tests/workbench.mjs` to exercise the sample and error cases.
+
 ## Measure objects and trace outlines in grayscale image files
 
 Load a binary PGM image and export a foreground count, bounding box, component count and per-contour geometry. Use an explicit threshold for repeatable comparisons or let Otsu choose it.
