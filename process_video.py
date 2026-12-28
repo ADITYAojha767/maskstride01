@@ -11,8 +11,11 @@ import maskstride as ms
 
 
 def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v", fps=None,
-            threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1, expected_frames=None):
+            threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1, expected_frames=None,
+            verify_output=False):
     """Stream to private staging paths and publish only fully flushed outputs."""
+    if not isinstance(verify_output, bool):
+        raise TypeError("verify_output must be a boolean")
     if expected_frames is not None:
         if type(expected_frames) is not int or expected_frames < 1:
             raise ValueError("expected_frames must be a positive integer")
@@ -31,11 +34,14 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
 
         video = temporary(path)
         events = temporary(sidecar) if sidecar is not None else None
-        summary = _encode(cap, video, mode=mode, min_area=min_area, limit=limit, codec=codec, fps=fps,
+        summary, shape = _encode(cap, video, mode=mode, min_area=min_area, limit=limit, codec=codec, fps=fps,
                           threshold=threshold, tracks=events, min_iou=min_iou,
                           max_missed=max_missed, min_pixels=min_pixels)
         if expected_frames is not None and summary["frames"] != expected_frames:
             raise ValueError(f"Expected {expected_frames} frames, decoded {summary['frames']}")
+        if verify_output:
+            _verify_output(video, summary["frames"], shape, summary["fps"])
+            summary["verified"] = True
         # Hard links create names exclusively. Publish the video last so its
         # appearance is the completion signal for consumers of the two files.
         if events is not None:
@@ -115,7 +121,24 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
                 print(json.dumps(event, allow_nan=False), file=stream)
     if count == 0:
         raise ValueError("The source did not produce a frame")
-    return {"frames": count, "contours": traced, "fps": rate, "output": str(path)}
+    return {"frames": count, "contours": traced, "fps": rate, "output": str(path)}, (h, w)
+
+
+def _verify_output(path, expected, shape, rate):
+    """Decode the fully closed staged file before publishing either destination."""
+    count = 0
+    with ms.VideoCapture(path) as replay:
+        if not replay.isOpened():
+            raise OSError("Cannot reopen staged output")
+        actual = replay.get(ms.CAP_PROP_FPS)
+        if not math.isfinite(actual) or not math.isclose(actual, rate, rel_tol=0.001):
+            raise ValueError(f"Encoded rate mismatch: expected {rate}, read {actual}")
+        for frame in replay:
+            if frame.shape[:2] != shape:
+                raise ValueError(f"Encoded dimensions changed at frame {count}")
+            count += 1
+    if count != expected:
+        raise ValueError(f"Encoded frame count mismatch: expected {expected}, read {count}")
 
 
 def main():
@@ -138,6 +161,8 @@ def main():
     parser.add_argument("--max-missed", type=int, default=1)
     parser.add_argument("--min-pixels", type=int, default=1)
     parser.add_argument("--expected-frames", type=int, help="Require this many processed frames before publishing")
+    parser.add_argument("--verify-output", action="store_true",
+                        help="Decode and validate the staged video before publishing")
     args = parser.parse_args()
     if args.expected_frames is not None and (args.expected_frames < 1 or
             (args.limit is not None and args.limit < args.expected_frames)):
@@ -164,7 +189,7 @@ def main():
                                  limit=args.limit, codec=args.codec, fps=args.fps,
                                  threshold=args.threshold, tracks=args.tracks, min_iou=args.min_iou,
                                  max_missed=args.max_missed, min_pixels=args.min_pixels,
-                                 expected_frames=args.expected_frames)))
+                                 expected_frames=args.expected_frames, verify_output=args.verify_output)))
 
 
 if __name__ == "__main__":

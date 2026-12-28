@@ -21,6 +21,20 @@ class Media(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
+    def test_output_verification_and_rollback(self):
+        video, events = self.folder / "check.mkv", self.folder / "tracks.jsonl"
+        with ms.VideoCapture.test_pattern((64, 64), 12, 3) as cap:
+            with patch.object(process_video, "_verify_output", side_effect=ValueError("bad replay")):
+                with self.assertRaisesRegex(ValueError, "bad replay"):
+                    process_video.process(cap, video, codec="FFV1", tracks=events, verify_output=True)
+        self.assertEqual(list(self.folder.iterdir()), [])
+        with ms.VideoCapture.test_pattern((64, 64), 12, 3) as cap:
+            result = process_video.process(cap, video, codec="FFV1", verify_output=True)
+        self.assertTrue(result["verified"])
+        for args in [(2, (64, 64), 12), (3, (63, 64), 12), (3, (64, 64), 11)]:
+            with self.assertRaises(ValueError):
+                process_video._verify_output(video, *args)
+
     def test_reject_bad_options_before_outputs(self):
         path = self.folder / "bad.mkv"
         with ms.VideoCapture.test_pattern((64, 64), 12, 1) as cap:

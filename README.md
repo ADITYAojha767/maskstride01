@@ -246,3 +246,7 @@ Everyone who uses AI to write or edit any part of the code, PR title or PR descr
 ## More from Bloodstride Labs
 
 If Maskstride helps your work, [star the repository](https://github.com/Bloodstride-Labs/maskstride) to find it again. [Explore the other tools](https://bloodstride-labs.vercel.app/#projects) or [follow Bloodstride Labs](https://github.com/Bloodstride-Labs) for new projects.
+
+## Validate an encoded video before delivery
+
+Add `--verify-output` to the video command or pass `verify_output=True` to process. After the encoder closes, Maskstride decodes the staged file and checks every frame’s dimensions, frame count and playback rate (0.1 percent relative tolerance). Neither video nor tracking output is published on failure. This costs a second sequential decode and one frame of extra working storage. Use `--expected-frames` separately to catch a short input. These checks do not establish pixel accuracy or camera reliability.
