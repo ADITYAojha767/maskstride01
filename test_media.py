@@ -39,6 +39,27 @@ class Media(unittest.TestCase):
         result = process_video.process(Frames(), video, max_bad_run=2, **opts)
         self.assertEqual(result["coverage"], {"minimum": 0, "maximum": 1, "outside": 3, "longest_run": 2})
 
+    def test_roi_size_and_late_bounds_failure(self):
+        video = self.folder / "crop.mkv"
+        tracks = self.folder / "tracking.jsonl"
+        class Changing:
+            def isOpened(self):
+                return True
+
+            def __iter__(self):
+                for side in (64, 32):
+                    yield np.full((side, side, 3), 180, dtype=np.uint8)
+
+        with self.assertRaisesRegex(ValueError, "frame 2"):
+            process_video.process(Changing(), video, roi=(16, 8, 32, 32), codec="FFV1", fps=12, tracks=tracks)
+        self.assertEqual(list(self.folder.iterdir()), [])
+        with ms.VideoCapture.test_pattern((64, 64), 12, 4) as cap:
+            result = process_video.process(cap, video, mode="mask", codec="FFV1",
+                                           roi=(8, 4, 32, 16), verify_output=True)
+        self.assertEqual(result["roi"], [8, 4, 32, 16])
+        with ms.VideoCapture(video) as replay:
+            self.assertEqual([f.shape[:2] for f in replay], [(16, 32)] * 4)
+
     def test_output_verification_and_rollback(self):
         video, events = self.folder / "check.mkv", self.folder / "tracks.jsonl"
         with ms.VideoCapture.test_pattern((64, 64), 12, 3) as cap:

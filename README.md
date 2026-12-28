@@ -256,3 +256,11 @@ Add `--verify-output` to the video command or pass `verify_output=True` to proce
 ## Reject sustained blank or saturated segmentation
 
 Add `--coverage 0.01 0.95 --max-bad-run 4` to mask or outline processing to allow at most four consecutive frames outside the inclusive 1–95% foreground range. In Python supply coverage and max_bad_run to process. The Blood counter measures after morphology and before outlines. A passing frame resets the streak. Failure removes staged video and tracking outputs. On success the summary reports the extrema, total violations and longest streak. Choose limits on representative input. Empty masks can be correct, so this check is disabled by default.
+
+## Restrict a video job to a region
+
+```sh
+python process_video.py --pattern --limit 30 --roi 80 40 320 180 --mode mask --codec FFV1 --verify-output --output region.mkv
+```
+
+The rectangle uses x, y, width and height in source pixels. The pipeline crops before thresholding, morphology, contours and tracking. Coverage is measured on the crop. Coordinates in the tracking sidecar refer to the crop. Add its origin to return to source coordinates. Every frame must contain the full rectangle. A later mismatch cancels both staged outputs. Some codecs require even dimensions.
