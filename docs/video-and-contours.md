@@ -13,7 +13,7 @@ python process_video.py --camera 0 --limit 150 --output capture.mp4
 
 The first two commands require no camera. The last one opens a physical or virtual video device and writes a local recording. Choose an available index and a fresh output path. Camera sessions require a frame limit in the CLI. Stop with Ctrl+C. The writer flushes buffered packets on context exit. Use `python -m maskstride.process_video` in place of `python process_video.py` after installing the candidate wheel.
 
-Modes are `gray` (luminance), `mask` (Otsu and 3 × 3 opening) and `outline` (the same processing followed by external contour tracing and drawing). The default outline area cutoff is 16 square pixels. Use `--min-area` to adjust. Otsu picks a cutoff for each frame. For the same cutoff on every frame, pass `--threshold` with a value from 0 to 255: pixels above it are foreground. `gray` makes no mask and does not use the value. This is per-frame segmentation. It does not assign identities to moving objects.
+Modes are `gray` (luminance), `mask` (Otsu and 3 × 3 opening) and `outline` (the same processing followed by external contour tracing and drawing). The default outline area cutoff is 16 square pixels. Use `--min-area` to adjust. Otsu picks a cutoff for each frame. For the same cutoff on every frame, pass `--threshold` with a value from 0 to 255: pixels above it are foreground. `gray` makes no mask and does not use the value. For persistent IDs, use --tracks with a fresh JSONL path in mask or outline mode. See [video tracking](../README.md#track-components-through-video).
 
 ## Read, transform and write
 

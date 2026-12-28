@@ -9,7 +9,7 @@ import maskstride as ms
 
 
 def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v", fps=None,
-            threshold=None):
+            threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1):
     """Write silent constant-frame-rate output. Memory use is bounded by frame size.
 
     threshold is a fixed cutoff in [0, 255] for every frame. None picks one per frame with Otsu.
@@ -20,10 +20,17 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
         raise ValueError("Invalid area or frame limit")
     if threshold is not None and not 0 <= threshold <= 255:
         raise ValueError("Provide a threshold in [0, 255]")
+    if mode == "gray" and tracks is not None:
+        raise ValueError("Tracks require mask or outline mode")
+    tracker = None
+    if tracks is not None:
+        if Path(tracks).resolve() == Path(output).resolve() or Path(tracks).exists():
+            raise ValueError("Choose a new, distinct tracking output")
+        tracker = ms.ComponentTracker(min_iou=min_iou, max_missed=max_missed, min_pixels=min_pixels)
     if not cap.isOpened():
         raise OSError(cap.last_error or "No video source")
     rate = fps if fps is not None else cap.get(ms.CAP_PROP_FPS)
-    if rate <= 0:
+    if not math.isfinite(rate) or rate <= 0:
         raise ValueError("Unknown frame rate. Provide --fps.")
     count, traced = 0, 0
     path = Path(output)
@@ -33,6 +40,8 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
         for frame in cap:
             if not count:
                 h, w = frame.shape[:2]
+                if tracker:
+                    stream = closing.enter_context(Path(tracks).open("x", encoding="utf8"))
                 writer = closing.enter_context(ms.VideoWriter(
                     path, codec, rate, (w, h), isColor=(mode == "outline")))
             gray = ms.cvtColor(frame, ms.COLOR_BGR2GRAY)
@@ -43,6 +52,9 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
                 else:
                     _, mask = ms.threshold(gray, threshold, 255, ms.THRESH_BINARY)
                 result = ms.morphologyEx(mask, ms.MORPH_OPEN)
+                if tracker:
+                    for event in tracker.push(result):
+                        print(json.dumps(event, allow_nan=False), file=stream)
                 if mode == "outline":
                     curves, _ = ms.findContours(result, ms.RETR_EXTERNAL, ms.CHAIN_APPROX_SIMPLE)
                     selected = [curve for curve in curves if ms.contourArea(curve) >= min_area]
@@ -52,6 +64,9 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
             count += 1
             if count == limit:
                 break
+        if count and tracker:
+            for event in tracker.finish():
+                print(json.dumps(event, allow_nan=False), file=stream)
     if count == 0:
         raise ValueError("The source did not produce a frame")
     return {"frames": count, "contours": traced, "fps": rate, "output": str(path)}
@@ -72,7 +87,13 @@ def main():
                         help="Fixed cutoff from 0 to 255 for mask and outline (default: Otsu per frame)")
     parser.add_argument("--mode", choices=["mask", "gray", "outline"], default="outline")
     parser.add_argument("--codec", choices=["mp4v", "FFV1", "MJPG", "avc1"], default="mp4v")
+    parser.add_argument("--tracks", type=Path, help="Write track events as JSON Lines")
+    parser.add_argument("--min-iou", type=float, default=.25)
+    parser.add_argument("--max-missed", type=int, default=1)
+    parser.add_argument("--min-pixels", type=int, default=1)
     args = parser.parse_args()
+    if args.mode == "gray" and args.tracks is not None:
+        parser.error("Tracking requires mask or outline mode")
     if args.list_cameras:
         print(json.dumps(ms.listCameras()))
         return
@@ -91,7 +112,8 @@ def main():
     with source as cap:
         print(json.dumps(process(cap, args.output, mode=args.mode, min_area=args.min_area,
                                  limit=args.limit, codec=args.codec, fps=args.fps,
-                                 threshold=args.threshold)))
+                                 threshold=args.threshold, tracks=args.tracks, min_iou=args.min_iou,
+                                 max_missed=args.max_missed, min_pixels=args.min_pixels)))
 
 
 if __name__ == "__main__":

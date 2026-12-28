@@ -49,6 +49,8 @@ def _load():
     lib.ms_measure.argtypes = [ptr, n, n, n, ptr, n]
     lib.ms_morph.argtypes = [ptr, n, n, n, ptr, n, n, n, u, ptr, n]
     lib.ms_label.argtypes = [ptr, n, n, n, u, ptr, n]
+    lib.ms_associate.argtypes = [ptr, n, ptr, n, C.c_double, ptr, n]
+    lib.ms_associate.restype = C.c_int32
     lib.ms_stats.argtypes = [ptr, n, n, n, ptr, n, ptr, n]
     lib.ms_resize.argtypes = [ptr, n, n, n, n, n, n, ptr, n]
     for fn in (lib.ms_pack, lib.ms_pairwise, lib.ms_single, lib.ms_color,
@@ -390,6 +392,93 @@ def connectedComponentsWithStats(image, *, connectivity=8, ltype=CV_32S):
     _check(lib.ms_stats(*_ref(labels), *labels.shape, *_ref(stats), *_ref(centers)), lib)
     return count, labels, stats, centers
 
+
+class ComponentTracker:
+    """Match foreground components with the native motion predictor.
+
+    One tracker per sequence. Call push once per binary mask, including
+    blank frames. History is bounded and returned events are caller-owned.
+    """
+
+    def __init__(self, *, min_iou=0.25, max_missed=1, min_pixels=1):
+        if (type(min_iou) not in (int, float) or not 0 < min_iou <= 1 or
+                type(max_missed) is not int or not 0 <= max_missed <= 10000 or
+                type(min_pixels) is not int or min_pixels < 1):
+            raise ValueError("Invalid IoU, missed-frame budget or pixel minimum")
+        self._iou = min_iou
+        self._missed = max_missed
+        self._minimum = min_pixels
+        self._frame = 0
+        self._serial = 1
+        self._active = []
+        self._shape = None
+        self._finished = False
+
+    def push(self, mask):
+        if self._finished:
+            raise RuntimeError("Tracker has finished")
+        image = _image(mask, gray=True)
+        if self._shape is not None and self._shape != image.shape:
+            raise ValueError("Frame dimensions changed")
+        count, labels = connectedComponents(image, connectivity=8)
+        if count > 20001:
+            raise ValueError("Too many components")
+        stats = np.empty((count, 5), np.int32)
+        centers = np.empty((count, 2), np.float64)
+        lib = _load()
+        _check(lib.ms_stats(*_ref(labels), *labels.shape, *_ref(stats), *_ref(centers)), lib)
+        selected = np.flatnonzero(stats[1:, 4] >= self._minimum) + 1
+        if len(selected) > 1024:
+            raise ValueError("More than 1024 detections")
+        boxes = np.ascontiguousarray(stats[selected, :4])
+        history = np.empty((len(self._active), 8), np.int32)
+        frame = self._frame
+        for i, (_, last, previous) in enumerate(self._active):
+            when, box = last
+            past, old = previous
+            history[i] = (*box, box[0] - old[0], box[1] - old[1],
+                          max(1, when - past), frame - when)
+        out = np.empty(len(history) + len(boxes), np.int32)
+        if len(history):
+            _check(lib.ms_associate(*_ref(history), *_ref(boxes), self._iou, *_ref(out)), lib)
+
+        active, events = [], []
+        serial = self._serial
+
+        def observe(index, key, prior=None):
+            box = tuple(map(int, boxes[index]))
+            current = (frame, box)
+            active.append((key, current, prior or current))
+            row = selected[index]
+            events.append(dict(id=key, frame=frame, event="match" if prior else "birth",
+                               detection=index, box=list(box), area=int(stats[row, 4]),
+                               centroid=centers[row].tolist()))
+
+        for i, (key, last, previous) in enumerate(self._active):
+            if out[i] >= 0:
+                observe(int(out[i]), key, last)
+            elif frame - last[0] > self._missed:
+                events.append(dict(id=key, frame=frame, event="exit", lastSeen=last[0]))
+            else:
+                active.append((key, last, previous))
+        for i in range(len(boxes)):
+            if not len(history) or not out[len(history) + i]:
+                observe(i, serial)
+                serial += 1
+        if len(active) > 1024:
+            raise ValueError("More than 1024 active tracks")
+        self._shape = image.shape
+        self._active = active
+        self._serial = serial
+        self._frame += 1
+        return events
+
+    def finish(self):
+        events = [dict(id=key, frame=self._frame, event="exit", lastSeen=last[0])
+                  for key, last, _ in self._active]
+        self._active.clear()
+        self._finished = True
+        return events
 
 def resize(src, dsize, *, interpolation=INTER_NEAREST):
     """Resize (width, height) with exact integer nearest-neighbor mapping."""

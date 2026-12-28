@@ -1,5 +1,6 @@
 """Camera-independent file and live-source regression tests."""
 from pathlib import Path
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -19,6 +20,49 @@ class Media(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
+
+    def test_reject_bad_options_before_outputs(self):
+        path = self.folder / "bad.mkv"
+        with ms.VideoCapture.test_pattern((64, 64), 12, 1) as cap:
+            for opts in ({"threshold": -1}, {"threshold": 256},
+                         {"mode": "gray", "tracks": self.folder / "tracks.jsonl"},
+                         {"tracks": path}, {"fps": float("nan")}):
+                with self.assertRaises(ValueError):
+                    process_video.process(cap, path, **opts)
+        self.assertFalse(path.exists())
+
+    def test_track_motion_across_a_missing_frame(self):
+        source = self.folder / "source.mkv"
+        path = self.folder / "out.mkv"
+        tracks = self.folder / "events.jsonl"
+        with ms.VideoWriter(source, "FFV1", 12, (64, 32)) as writer:
+            for x in [3, 6, None, 12]:
+                frame = np.zeros((32, 64, 3), np.uint8)
+                if x is not None:
+                    frame[5:15, x:x+10] = 255
+                writer.write(frame)
+        with ms.VideoCapture(source) as cap:
+            process_video.process(cap, path, codec="FFV1", threshold=127, tracks=tracks)
+        log = [json.loads(row) for row in tracks.read_text().splitlines()]
+        self.assertEqual([e["event"] for e in log], ["birth", "match", "match", "exit"])
+        self.assertEqual([e["id"] for e in log], [1, 1, 1, 1])
+        self.assertEqual(log[2]["frame"], 3)
+        self.assertEqual(log[2]["box"], [12, 5, 10, 10])
+        self.assertEqual(log[2]["centroid"], [16.5, 9.5])
+        self.assertEqual(log[-1]["lastSeen"], 3)
+
+    def test_tracker_rejects_invalid_frames_and_expires(self):
+        tracker = ms.ComponentTracker(max_missed=0)
+        image = np.eye(4, dtype=np.uint8)
+        self.assertEqual(tracker.push(image)[0]["id"], 1)
+        with self.assertRaises(ValueError):
+            tracker.push(image[:2])
+        self.assertEqual(tracker.push(image*0)[0]["frame"], 1)
+        self.assertEqual(tracker.push(image)[0]["id"], 2)
+        self.assertEqual(len(tracker.finish()), 1)
+        self.assertEqual(tracker.finish(), [])
+        with self.assertRaises(RuntimeError):
+            tracker.push(image)
 
     def test_lossless_and_seek(self):
         rng = np.random.default_rng(320)
