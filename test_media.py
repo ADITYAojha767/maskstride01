@@ -21,32 +21,11 @@ class Media(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
-    def test_fixed_threshold_and_playback(self):
-        with ms.VideoCapture.test_pattern((96, 64), 12, 4) as source:
-            frames = list(source)
-        for cutoff in (None, 0, 127, 255):
-            path = self.folder / f"mask-{cutoff}.mkv"
-            with ms.VideoCapture.test_pattern((96, 64), 12, 4) as cap:
-                info = process_video.process(cap, path, mode="mask", codec="FFV1",
-                                             threshold=cutoff, fps=24)
-                self.assertEqual(cap.get(ms.CAP_PROP_FPS), 12)
-            self.assertEqual((info["fps"], info["frames"]), (24, 4))
-            with ms.VideoCapture(path) as reader:
-                self.assertEqual(reader.get(ms.CAP_PROP_FPS), 24)
-                decoded = list(reader)
-            self.assertEqual(len(decoded), 4)
-            for raw, saved in zip(frames, decoded):
-                gray = ms.cvtColor(raw, ms.COLOR_BGR2GRAY)
-                mode = ms.THRESH_OTSU if cutoff is None else ms.THRESH_BINARY
-                _, binary = ms.threshold(gray, cutoff or 0, 255, mode)
-                expected = ms.morphologyEx(binary, ms.MORPH_OPEN)
-                np.testing.assert_array_equal(saved[:, :, 0], expected)
-
     def test_reject_bad_options_before_outputs(self):
         path = self.folder / "bad.mkv"
         with ms.VideoCapture.test_pattern((64, 64), 12, 1) as cap:
-            for opts in ({"threshold": -1}, {"threshold": 256}, {"threshold": True},
-                         {"threshold": 1.2}, {"mode": "gray", "threshold": 0},
+            for opts in ({"threshold": -1}, {"threshold": 256},
+                         {"mode": "gray", "tracks": self.folder / "tracks.jsonl"},
                          {"tracks": path}, {"fps": float("nan")}):
                 with self.assertRaises(ValueError):
                     process_video.process(cap, path, **opts)
@@ -170,6 +149,82 @@ class Media(unittest.TestCase):
                 result = process_video.process(cap, dest, min_area=cutoff, limit=1, codec="FFV1")
                 self.assertEqual(result["frames"], 1)
                 self.assertTrue(dest.is_file())
+
+    def test_output_rate_override(self):
+        path = self.folder / "faster.mkv"
+        with ms.VideoCapture.test_pattern((96, 64), 12, 4) as cap:
+            summary = process_video.process(cap, path, codec="FFV1", fps=24)
+            self.assertEqual(cap.get(ms.CAP_PROP_FPS), 12)
+        self.assertEqual((summary["frames"], summary["fps"]), (4, 24))
+        with ms.VideoCapture(path) as reader:
+            self.assertEqual(reader.get(ms.CAP_PROP_FPS), 24)
+            self.assertEqual(len(list(reader)), 4)
+
+    def test_threshold(self):
+        # The levels change from frame to frame, so Otsu does not pick one cutoff for both.
+        source = self.folder / "levels.mkv"
+        frames = np.zeros((2, 32, 48, 3), np.uint8)
+        frames[0, 8:24, 8:24] = 90
+        frames[0, 8:24, 28:44] = 200
+        frames[1, 8:24, 8:24] = 40
+        frames[1, 8:24, 28:44] = 130
+        with ms.VideoWriter(source, "FFV1", 10, (48, 32)) as writer:
+            for frame in frames:
+                writer.write(frame)
+
+        def masks(name, **options):
+            path = self.folder / (name + ".mkv")
+            with ms.VideoCapture(source) as cap:
+                process_video.process(cap, path, codec="FFV1", **options)
+            with ms.VideoCapture(path) as reader:
+                return np.stack(list(reader))
+
+        def expected(cutoff, mode):
+            result = []
+            for frame in frames:
+                gray = ms.cvtColor(frame, ms.COLOR_BGR2GRAY)
+                clean = ms.morphologyEx(ms.threshold(gray, cutoff, 255, mode)[1], ms.MORPH_OPEN)
+                result.append(np.repeat(clean[..., None], 3, axis=2))
+            return np.stack(result)
+
+        fixed = {}
+        for cutoff in (0, 100, 255):
+            with self.subTest(cutoff=cutoff):
+                fixed[cutoff] = masks(f"fixed-{cutoff}", mode="mask", threshold=cutoff)
+                np.testing.assert_array_equal(fixed[cutoff], expected(cutoff, ms.THRESH_BINARY))
+        # Two squares of 16 x 16 pixels are above 0, one is above 100 and nothing is above 255.
+        self.assertEqual([np.count_nonzero(fixed[c][1, ..., 0]) for c in (0, 100, 255)],
+                         [512, 256, 0])
+        np.testing.assert_array_equal(masks("default", mode="mask"), expected(0, ms.THRESH_OTSU))
+        np.testing.assert_array_equal(masks("gray", mode="gray"),
+                                      masks("gray-cutoff", mode="gray", threshold=100))
+        for cutoff, contours in ((0, 4), (100, 2), (255, 0)):
+            with ms.VideoCapture(source) as cap:
+                summary = process_video.process(cap, self.folder / f"outline-{cutoff}.mkv",
+                                                codec="FFV1", threshold=cutoff)
+            self.assertEqual(summary["contours"], contours)
+
+    def test_threshold_validation(self):
+        path = self.folder / "invalid.mkv"
+        with ms.VideoCapture.test_pattern((96, 64), 12, 1) as cap:
+            for invalid in (-1, 256, float("nan"), float("inf")):
+                with self.subTest(threshold=invalid):
+                    with self.assertRaises(ValueError):
+                        process_video.process(cap, path, codec="FFV1", threshold=invalid)
+                    self.assertFalse(path.exists())
+
+    def test_threshold_option(self):
+        path = self.folder / "cli.mkv"
+        command = ["process_video.py", "--pattern", "--limit", "1", "--mode", "mask",
+                   "--codec", "FFV1", "--output", str(path), "--threshold"]
+        with patch("sys.argv", command + ["256"]), patch("sys.stderr"):
+            with self.assertRaises(SystemExit):
+                process_video.main()
+        self.assertFalse(path.exists())
+        with patch("sys.argv", command + ["255"]), patch("sys.stdout"):
+            process_video.main()
+        with ms.VideoCapture(path) as reader:
+            self.assertFalse(np.any(reader.read()[1]))
 
     def test_invalid(self):
         missing = ms.VideoCapture(self.folder / "missing.mp4")

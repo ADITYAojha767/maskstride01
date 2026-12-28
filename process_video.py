@@ -10,15 +10,18 @@ import maskstride as ms
 
 def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v", fps=None,
             threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1):
-    """Write silent constant-frame-rate output. Memory use is bounded by frame size."""
+    """Write silent constant-frame-rate output. Memory use is bounded by frame size.
+
+    threshold is a fixed cutoff in [0, 255] for every frame. None picks one per frame with Otsu.
+    """
     if mode not in ("outline", "mask", "gray"):
         raise ValueError("Expected outline, mask or gray")
     if not math.isfinite(min_area) or min_area < 0 or (limit is not None and limit < 1):
         raise ValueError("Invalid area or frame limit")
-    if threshold is not None and (type(threshold) is not int or not 0 <= threshold <= 255):
-        raise ValueError("Threshold must be an integer from 0 to 255")
-    if mode == "gray" and (threshold is not None or tracks is not None):
-        raise ValueError("Thresholds and tracks require mask or outline mode")
+    if threshold is not None and not 0 <= threshold <= 255:
+        raise ValueError("Provide a threshold in [0, 255]")
+    if mode == "gray" and tracks is not None:
+        raise ValueError("Tracks require mask or outline mode")
     tracker = None
     if tracks is not None:
         if Path(tracks).resolve() == Path(output).resolve() or Path(tracks).exists():
@@ -80,18 +83,17 @@ def main():
     parser.add_argument("--limit", type=int, help="Maximum number of frames, required for a camera")
     parser.add_argument("--fps", type=float, help="Override the output playback rate")
     parser.add_argument("--min-area", type=float, default=16, help="Minimum outline area in pixel units")
+    parser.add_argument("--threshold", type=float,
+                        help="Fixed cutoff from 0 to 255 for mask and outline (default: Otsu per frame)")
     parser.add_argument("--mode", choices=["mask", "gray", "outline"], default="outline")
     parser.add_argument("--codec", choices=["mp4v", "FFV1", "MJPG", "avc1"], default="mp4v")
-    parser.add_argument("--threshold", type=int, help="Fixed binary cutoff 0..255 (default Otsu)")
     parser.add_argument("--tracks", type=Path, help="Write track events as JSON Lines")
     parser.add_argument("--min-iou", type=float, default=.25)
     parser.add_argument("--max-missed", type=int, default=1)
     parser.add_argument("--min-pixels", type=int, default=1)
     args = parser.parse_args()
-    if args.threshold is not None and not 0 <= args.threshold <= 255:
-        parser.error("--threshold requires 0..255")
-    if args.mode == "gray" and (args.threshold is not None or args.tracks is not None):
-        parser.error("Thresholds and tracking require mask or outline mode")
+    if args.mode == "gray" and args.tracks is not None:
+        parser.error("Tracking requires mask or outline mode")
     if args.list_cameras:
         print(json.dumps(ms.listCameras()))
         return
@@ -99,6 +101,8 @@ def main():
         parser.error("Set --limit for a bounded camera session")
     if args.limit is not None and args.limit < 1:
         parser.error("--limit must be positive")
+    if args.threshold is not None and not 0 <= args.threshold <= 255:
+        parser.error("--threshold must be from 0 to 255")
     if args.output is None or args.output.exists():
         parser.error("Provide a new --output path")
     if args.pattern:
