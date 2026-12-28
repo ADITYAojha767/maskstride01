@@ -13,12 +13,18 @@ import maskstride as ms
 class CrossingCounter:
     """Count changes of side relative to an oriented infinite line in image space."""
 
-    def __init__(self, line):
+    def __init__(self, line, *, segment=False, dead_band=0):
         if (not isinstance(line, (list, tuple)) or len(line) != 4
                 or any(type(v) is not int or abs(v) > 2147483647 for v in line)
                 or tuple(line[:2]) == tuple(line[2:])):
             raise ValueError("Use two distinct int32 pixel coordinates")
+        if (not isinstance(segment, bool) or type(dead_band) not in (int, float)
+                or not 0 <= dead_band <= 2147483647):
+            raise ValueError("Use a boolean segment flag and nonnegative finite pixel band")
         self.line = tuple(line)
+        self.segment = segment
+        self.dead_band = dead_band
+        self.length = math.hypot(line[2]-line[0], line[3]-line[1])
         self.last = {}
         self.counts = {"positive": 0, "negative": 0}
 
@@ -30,13 +36,21 @@ class CrossingCounter:
         x, y = event["centroid"]
         x0, y0, x1, y1 = self.line
         cross = (x1-x0)*(y-y0) - (y1-y0)*(x-x0)
-        if cross == 0:
+        if abs(cross) <= self.dead_band * self.length:
             return None
         positive = cross > 0
         previous = self.last.get(key)
-        self.last[key] = (positive, event["frame"])
+        self.last[key] = (positive, event["frame"], x, y)
         if previous is None or positive == previous[0]:
             return None
+        if self.segment:
+            # Opposite line sides guarantee a nonparallel trajectory. Test
+            # whether the two endpoints of the finite gate straddle it.
+            px, py = previous[2:]
+            a = (x-px)*(y0-py) - (y-py)*(x0-px)
+            b = (x-px)*(y1-py) - (y-py)*(x1-px)
+            if (a > 0 and b > 0) or (a < 0 and b < 0):
+                return None
         direction = "positive" if positive else "negative"
         self.counts[direction] += 1
         return {"direction": direction, "previous_frame": previous[1]}
@@ -44,11 +58,13 @@ class CrossingCounter:
 
 def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v", fps=None,
             threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1, expected_frames=None,
-            verify_output=False, coverage=None, max_bad_run=0, roi=None, line=None):
+            verify_output=False, coverage=None, max_bad_run=0, roi=None, line=None, segment=False, dead_band=0):
     """Stream to private staging paths and publish only fully flushed outputs."""
     if line is not None and tracks is None:
         raise ValueError("Line crossings require a tracking output")
-    crossings = CrossingCounter(line) if line is not None else None
+    if line is None and (segment or dead_band):
+        raise ValueError("Segment and dead band require a line")
+    crossings = CrossingCounter(line, segment=segment, dead_band=dead_band) if line is not None else None
     if roi is not None:
         if (not isinstance(roi, (tuple, list)) or len(roi) != 4
                 or any(type(x) is not int or x < 0 for x in roi)
@@ -203,6 +219,8 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
     if crossings is not None:
         summary["crossings"] = dict(crossings.counts)
         summary["line"] = list(crossings.line)
+        if crossings.segment or crossings.dead_band:
+            summary.update(segment=crossings.segment, dead_band=crossings.dead_band)
     return summary, (h, w)
 
 
@@ -252,6 +270,8 @@ def main():
                         help="Crop each frame before processing. Track coordinates start at the crop origin.")
     parser.add_argument("--line", nargs=4, type=int, metavar=("X0","Y0","X1","Y1"),
                         help="Count track crossings of an oriented infinite line. Requires --tracks.")
+    parser.add_argument("--segment", action="store_true", help="Count crossings only between the line endpoints")
+    parser.add_argument("--dead-band", type=float, default=0, help="Ignore centroids this many pixels from the line")
     args = parser.parse_args()
     if args.line is not None and args.tracks is None:
         parser.error("--line requires --tracks")
@@ -281,7 +301,8 @@ def main():
                                  threshold=args.threshold, tracks=args.tracks, min_iou=args.min_iou,
                                  max_missed=args.max_missed, min_pixels=args.min_pixels,
                                  expected_frames=args.expected_frames, verify_output=args.verify_output,
-                                 coverage=args.coverage, max_bad_run=args.max_bad_run, roi=args.roi, line=args.line)))
+                                 coverage=args.coverage, max_bad_run=args.max_bad_run, roi=args.roi, line=args.line,
+                                 segment=args.segment, dead_band=args.dead_band)))
 
 
 if __name__ == "__main__":
