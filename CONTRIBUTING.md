@@ -7,3 +7,7 @@ Build with Blood 0.0.25 and run `python build.py`, `python -m unittest -v` and `
 For performance proposals, show correctness first. Include exact inputs, setup costs, raw samples and any regressions on the other workloads. Avoid timing concurrent benchmark jobs on the same machine. See [the protocol](BENCHMARKS.md).
 
 Use [the project briefs](https://github.com/Bloodstride-Labs/.github/blob/main/PROJECTS.md) for independent libraries. Please keep unrelated packages out of this repository.
+
+## Pull request requirements
+
+Use the [PR template](.github/pull_request_template.md) for every change. Include verification results and an explicit AI disclosure even when no AI was used. See the [submission rules](AGENTS.md#pull-requests).
