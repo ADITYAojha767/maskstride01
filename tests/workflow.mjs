@@ -14,6 +14,18 @@ assert.equal(run(input,255).components,0)
 assert.throws(()=>run(input.subarray(0,-1)))
 assert.throws(()=>run(input,256))
 
+for(const [ending,eol] of [['LF','\n'],['CRLF','\r\n']]){
+  const header=Buffer.from(['P5','3 1','255',''].join(eol))
+  for(const first of [10,13,32]){
+    const pgm=Buffer.concat([header,Buffer.from([first,0,255])])
+    const fixture=`${ending} header, first sample ${first}`
+    assert.equal(run(pgm,first-1).count,2,fixture)
+    assert.equal(run(pgm,first).count,1,fixture)
+  }
+  const truncated=Buffer.concat([header,Buffer.from([10])])
+  assert.throws(()=>run(truncated,9),/Incorrect pixel count/,`${ending} header, truncated raster`)
+}
+
 console.log('maskstride workflow checks passed')
 
 import {track} from '../tools/track.mjs'
