@@ -272,3 +272,7 @@ python process_video.py --input clip.avi --mode mask --tracks events.jsonl --lin
 ```
 
 Pass two different points in frame coordinates, or crop coordinates with ROI. The infinite line uses the sign of the cross product from the first point toward the second. In the example, moving left is positive. A match changing sides gains a crossing field with direction and the previous off-line frame. On-line observations do not change the last side. A missed observation keeps history only while its track ID survives. Reversals count again, and the summary reports both directions. With no line the existing event format is unchanged. These are centroid transitions, not estimates of object identity accuracy.
+
+## Count a finite gate and suppress centroid jitter
+
+Add `--line 320 80 320 280 --segment --dead-band 3` to a command with tracking enabled. A crossing must intersect the finite segment, including either endpoint. Centroids at most three pixels from the supporting line are ignored until the track leaves that band. The measurement uses straight-line interpolation between successive off-band observations. Lost frames can therefore hide a turn. Exiting a track clears its history. Use segment=True and dead_band=3 in process or CrossingCounter. Omitting both options preserves infinite-line behavior.

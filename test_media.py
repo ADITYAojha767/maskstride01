@@ -84,6 +84,21 @@ class Media(unittest.TestCase):
                     process_video.process(cap, path, **opts)
         self.assertFalse(path.exists())
 
+    def test_gate_endpoints_and_dead_band(self):
+        counter = process_video.CrossingCounter((5, 0, 5, 10), segment=True, dead_band=1)
+        def observe(frame, x, y):
+            return counter.observe(dict(id=1, event="match", frame=frame, centroid=(x, y)))
+        self.assertIsNone(observe(0, 2, 12))
+        self.assertIsNone(observe(1, 8, 12))
+        self.assertIsNone(observe(2, 5, 4))
+        self.assertIsNone(observe(3, 6, 7))
+        self.assertEqual(observe(5, 2, 4), {"direction":"positive", "previous_frame":1})
+        self.assertEqual(observe(6, 8, -4)["direction"], "negative")
+        counter.observe(dict(id=1, event="exit"))
+        self.assertIsNone(observe(9, 1, 5))
+        with self.assertRaises(ValueError):
+            process_video.CrossingCounter((1, 0, 1, 9), dead_band=float("nan"))
+
     def test_crossing_tracks(self):
         source, out = self.folder / "lines.mkv", self.folder / "out.mkv"
         log = self.folder / "events.jsonl"
