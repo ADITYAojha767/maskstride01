@@ -27,10 +27,10 @@ export function run(bytes,cutoff='auto'){
   const image={width,height,data:bytes.subarray(pos)}
   const [threshold,mask]=api.threshold(image,cutoff==='auto'?0:Number(cutoff),255,
     cutoff==='auto'?api.THRESH_OTSU:api.THRESH_BINARY)
-  const components=api.connectedComponents(mask,8).count-1
-  if(components>20000)throw RangeError('Too many components for a single report')
+  const objects=api.measureComponents(mask,8)
+  const components=objects.length
   const {contours}=api.findContours(mask,api.RETR_EXTERNAL)
-  return {width,height,threshold,...api.measure(mask),components,
+  return {width,height,threshold,...api.measure(mask),components,objects,
     outlines:contours.map(c=>({area:api.contourArea(c),perimeter:api.arcLength(c,true),points:c.length/2}))}
 }
 

@@ -53,3 +53,32 @@ const grid={width:81,height:81,data:new Uint8Array(81*81)};
 for(let y=0;y<81;y+=2)for(let x=0;x<81;x+=2) grid.data[y*81+x]=1;
 assert.equal(vision.findContours(grid,0,1).contours.length,41*41);
 console.log("Nested contours, geometry and capacity retry verified");
+
+const box=x=>[x,0,4,4]
+const tracker=vision.createTracker({minIoU:.3,maxMissed:1})
+const births=tracker.push([box(0),box(8)])
+births[0].box[0]=99
+assert.deepEqual(tracker.push([box(2),box(6)]).map(r=>r.id),[1,2])
+assert.deepEqual(tracker.push([]),[])
+const crossed=tracker.push([box(2),box(6)])
+assert.deepEqual(crossed.map(r=>[r.id,r.detection]),[[1,1],[2,0]])
+assert.deepEqual(tracker.push([]),[])
+assert.deepEqual(tracker.push([]).map(r=>r.lastSeen),[3,3])
+assert.equal(tracker.push([box(0)])[0].id,3)
+assert.equal(tracker.finish()[0].lastSeen,6)
+assert.deepEqual(tracker.finish(),[])
+assert.throws(()=>tracker.push([]))
+const tie=vision.createTracker({maxMissed:0})
+tie.push([box(5),box(5)])
+assert.throws(()=>tie.push([[1,2,0,4]]))
+assert.deepEqual(tie.push([box(5)]).map(r=>[r.id,r.frame,r.event]),[[1,1,'match'],[2,1,'exit']])
+assert.throws(()=>vision.createTracker({minIoU:0}))
+assert.throws(()=>vision.createTracker({maxMissed:1.5}))
+const edge=vision.createTracker({minIoU:1})
+edge.push([box(0)])
+assert.deepEqual(edge.push([box(1)]).map(x=>x.event),['birth'])
+const capped=vision.createTracker()
+capped.push(Array.from({length:1024},()=>box(0)))
+assert.throws(()=>capped.push([box(100)]))
+assert.equal(capped.finish()[0].frame,1)
+console.log('Crossing, occlusion, expiry, tie and capacity tests passed')

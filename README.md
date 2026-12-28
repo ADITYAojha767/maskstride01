@@ -16,6 +16,22 @@ Run from the repository root with Node.js 22 or newer. The result goes to standa
 
 Import the named function `run` from `./tools/objects.mjs` for programmatic use. See [the workflow tests](tests/workflow.mjs) for input and output examples.
 
+## Track a short sequence from a checkout
+
+Use Node 22+ with the current source tree. These APIs are newer than the 0.3.0 packages. The example uses the same test image twice to verify persistent IDs.
+
+~~~sh
+node tools/track.mjs 0.25 1 examples/input.pgm examples/input.pgm
+~~~
+
+Supply 1–500 grayscale P5 frames in chronological order with identical dimensions. Each frame uses Otsu thresholding and eight-connected components. The JSON event table contains zero-based frames, persistent IDs, births, matches and exits. Observations include a box, area and centroid. An exit records the last observed frame. Each input file is limited to 8 MiB and 4,194,304 pixels.
+
+For binary images call vision.measureComponents(image, 4 or 8). It reports foreground objects in label order, excluding background and holes. Object IDs are local to each frame. Create a persistent session with vision.createTracker({minIoU: 0.25, maxMissed: 1}). Push one array of [x,y,width,height] boxes per frame, including an empty list for a missed frame. Coordinates must be nonnegative signed 32-bit integers and sizes positive. Call finish() once at the end to flush active tracks.
+
+The Blood kernel projects each box with constant velocity from its last two observations. In ascending track ID order it takes the highest IoU still available at or above the threshold, breaking ties by detection order. This greedy policy can switch identities during merged detections, abrupt turns or long occlusions. It does not infer hidden objects. The tracker keeps at most 1,024 active tracks and accepts up to 1,024 detections per frame. Use a threshold in (0,1] and a missed-frame budget from 0 to 10,000. An invalid frame leaves the session unchanged.
+
+For C callers ms_associate accepts eight int32 words per track (x, y, width, height, dx, dy, elapsed frames between observations, frames since last observation), four per detection and a separate output buffer of track count plus detection count. Both elapsed counts must be positive. On success it returns 1 and writes zero-based detection indices or −1 in the track prefix. The tail is scratch. Invalid inputs return −1 before writes.
+
 ## Install
 
 Use a **64-bit x86-64-v3 CPU** with AVX2 and **CPython 3.11 or newer** for the native packages. We recommend Python 3.12+ for current camera enumeration support. The Linux build was tested on Ubuntu 24.04. For JavaScript, use a WebAssembly SIMD runtime such as Node.js 18+.

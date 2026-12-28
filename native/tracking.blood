@@ -1,0 +1,56 @@
+namespace maskstride
+
+// Every input coordinate and displacement is int32. Use floating point
+// for velocity extrapolation and products of large widths and heights.
+priv fn overlap_at(tracks: [i32], i: u64, boxes: [i32], j: u64) -> f64 {
+    let dt = tracks[i+7].to_f64()/tracks[i+6].to_f64()
+    let x = tracks[i].to_f64()+tracks[i+4].to_f64()*dt
+    let y = tracks[i+1].to_f64()+tracks[i+5].to_f64()*dt
+    let w = tracks[i+2].to_f64()
+    let h = tracks[i+3].to_f64()
+    let a = boxes[j].to_f64()
+    let b = boxes[j+1].to_f64()
+    let c = boxes[j+2].to_f64()
+    let d = boxes[j+3].to_f64()
+    let width = std.num.min(x+w,a+c)-std.num.max(x,a)
+    let height = std.num.min(y+h,b+d)-std.num.max(y,b)
+    if width <= 0.0 || height <= 0.0 { return 0.0 }
+    let common = width*height
+    common/(w*h+c*d-common)
+}
+
+// Greedy one-to-one assignment in stable track order. Ties go to the first box.
+@export("ms_associate")
+pub fn associate(tracks: [i32], boxes: [i32], threshold: f64, mut out: [i32]) -> i32 {
+    let n = tracks.len/8
+    let m = boxes.len/4
+    if tracks.len%8 != 0 || boxes.len%4 != 0 || n > 1024 || m > 1024 ||
+       out.len < n+m || !threshold.is_finite() || threshold <= 0.0 || threshold > 1.0 { return -1 }
+    for i in 0..n {
+        let k = i*8
+        if tracks[k+2] <= 0 || tracks[k+3] <= 0 || tracks[k+6] <= 0 || tracks[k+7] <= 0 { return -1 }
+    }
+    for j in 0..m {
+        if boxes[j*4+2] <= 0 || boxes[j*4+3] <= 0 { return -1 }
+    }
+    for j in 0..m { out[n+j] = 0 }
+    for i in 0..n {
+        let best: f64 = 0.0
+        let pick = m
+        for j in 0..m {
+            if out[n+j] == 0 {
+                let score = overlap_at(tracks,i*8,boxes,j*4)
+                if score >= threshold && score > best {
+                    best = score
+                    pick = j
+                }
+            }
+        }
+        out[i] = -1
+        if pick < m {
+            out[i] = pick.to_i32()
+            out[n+pick] = 1
+        }
+    }
+    1
+}
