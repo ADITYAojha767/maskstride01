@@ -21,6 +21,24 @@ class Media(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
 
+    def test_coverage_rejects_sustained_empty_masks(self):
+        video = self.folder / "quality.mkv"
+        tracks = self.folder / "objects.ndjson"
+        class Frames:
+            def isOpened(self):
+                return True
+
+            def __iter__(self):
+                for value in (0, 255, 0, 0):
+                    yield np.full((32, 32, 3), value, dtype=np.uint8)
+
+        opts = dict(mode="mask", threshold=128, fps=12, tracks=tracks, codec="FFV1", coverage=(1, 1))
+        with self.assertRaisesRegex(ValueError, "frame 4"):
+            process_video.process(Frames(), video, max_bad_run=1, **opts)
+        self.assertEqual(list(self.folder.iterdir()), [])
+        result = process_video.process(Frames(), video, max_bad_run=2, **opts)
+        self.assertEqual(result["coverage"], {"minimum": 0, "maximum": 1, "outside": 3, "longest_run": 2})
+
     def test_output_verification_and_rollback(self):
         video, events = self.folder / "check.mkv", self.folder / "tracks.jsonl"
         with ms.VideoCapture.test_pattern((64, 64), 12, 3) as cap:
