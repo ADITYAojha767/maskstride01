@@ -3,6 +3,8 @@ import argparse
 from contextlib import ExitStack
 import json
 import math
+import os
+import tempfile
 from pathlib import Path
 
 import maskstride as ms
@@ -10,6 +12,43 @@ import maskstride as ms
 
 def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v", fps=None,
             threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1):
+    """Stream to private staging paths and publish only fully flushed outputs."""
+    path = Path(output).absolute()
+    sidecar = Path(tracks).absolute() if tracks is not None else None
+    if os.path.lexists(path):
+        raise FileExistsError(path)
+    if sidecar is not None and (path.resolve() == sidecar.resolve() or os.path.lexists(sidecar)):
+        raise ValueError("Choose a new, distinct tracking output")
+    with ExitStack() as stage:
+        def temporary(dest):
+            folder = stage.enter_context(tempfile.TemporaryDirectory(prefix=".maskstride-", dir=dest.parent))
+            return Path(folder) / dest.name
+
+        video = temporary(path)
+        events = temporary(sidecar) if sidecar is not None else None
+        summary = _encode(cap, video, mode=mode, min_area=min_area, limit=limit, codec=codec, fps=fps,
+                          threshold=threshold, tracks=events, min_iou=min_iou,
+                          max_missed=max_missed, min_pixels=min_pixels)
+        # Hard links create names exclusively. Publish the video last so its
+        # appearance is the completion signal for consumers of the two files.
+        if events is not None:
+            os.link(events, sidecar)
+        try:
+            os.link(video, path)
+        except BaseException:
+            if events is not None:
+                try:
+                    if os.path.samestat(events.stat(), sidecar.lstat()):
+                        sidecar.unlink()
+                except FileNotFoundError:
+                    pass
+            raise
+        summary["output"] = str(Path(output))
+        return summary
+
+
+def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks,
+            min_iou, max_missed, min_pixels):
     """Write silent constant-frame-rate output. Memory use is bounded by frame size.
 
     threshold is a fixed cutoff in [0, 255] for every frame. None picks one per frame with Otsu.

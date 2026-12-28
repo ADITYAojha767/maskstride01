@@ -64,6 +64,52 @@ class Media(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             tracker.push(image)
 
+    def test_decode_failure_does_not_publish_partial_files(self):
+        video, events = self.folder / "capture.mkv", self.folder / "events.jsonl"
+
+        class Broken:
+            def isOpened(self):
+                return True
+
+            def __iter__(self):
+                yield np.zeros((32, 64, 3), np.uint8)
+                self.assert_staged()
+                raise OSError("decoder failed mid-stream")
+
+        cap = Broken()
+        cap.assert_staged = lambda: self.assertFalse(video.exists() or events.exists())
+        with self.assertRaisesRegex(OSError, "decoder failed"):
+            process_video.process(cap, video, fps=12, codec="FFV1", tracks=events)
+        self.assertEqual(list(self.folder.iterdir()), [])
+
+    def test_competing_destination_preserved(self):
+        video, events = self.folder / "capture.mkv", self.folder / "events.jsonl"
+        import os
+        link = os.link
+
+        def compete(src, dst):
+            if Path(dst) == video:
+                video.write_bytes(b"other process")
+            return link(src, dst)
+
+        with ms.VideoCapture.test_pattern((64, 32), 12, 3) as cap:
+            with patch("process_video.os.link", side_effect=compete), self.assertRaises(FileExistsError):
+                process_video.process(cap, video, codec="FFV1", tracks=events)
+        self.assertEqual(video.read_bytes(), b"other process")
+        self.assertFalse(events.exists())
+        self.assertEqual(list(self.folder.iterdir()), [video])
+
+    def test_clean_eof_vs_decoder_failure(self):
+        with ms.VideoCapture.test_pattern((64, 48), 12, 4) as cap:
+            self.assertEqual(len(list(cap)), 4)
+            self.assertEqual(cap.read(), (False, None))
+            self.assertIsNone(cap.last_error)
+        with ms.VideoCapture.test_pattern((64, 48), 12, 1) as cap:
+            cap._frames = unittest.mock.Mock()
+            cap._frames.__next__ = unittest.mock.Mock(side_effect=OSError("decode error"))
+            self.assertEqual(cap.read(), (False, None))
+            self.assertIn("decode error", cap.last_error)
+
     def test_lossless_and_seek(self):
         rng = np.random.default_rng(320)
         frames = rng.integers(0, 256, (8, 35, 65, 3), np.uint8)

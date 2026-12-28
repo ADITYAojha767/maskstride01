@@ -1,6 +1,6 @@
 # Camera, video and contours
 
-This guide covers Maskstride 0.3.0. [Install the wheel](../README.md#install) or build the tagged source with Python 3.12 and Blood 0.0.25.
+The examples below target the current source checkout. Some options are newer than the 0.3.0 wheel. [Install the wheel](../README.md#install) or build the tagged source with Python 3.12 and Blood 0.0.25.
 
 ## Run a video through the library
 
@@ -77,3 +77,53 @@ assert tuple(canvas[4, 6]) == (0, 255, 0)
 ```
 
 The contour already contains the full-image coordinates. Adding the crop origin again would shift the outline four columns right and three rows down.
+
+## End of input and publication
+
+A failed read can mean clean exhaustion or a decoding error. Check the capture state before reading and inspect last_error immediately after a failed read. Iteration raises OSError on a reported decode failure. A codec that silently ends a truncated stream cannot be distinguished from clean EOF without an external expected count.
+
+~~~python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import maskstride as ms
+
+with ms.VideoCapture.test_pattern((64, 48), 12, 4) as capture:
+    count = 0
+    while True:
+        ok, frame = capture.read()
+        if not ok:
+            if capture.last_error:
+                raise OSError(capture.last_error)
+            break
+        count += 1
+    assert count == 4
+
+with TemporaryDirectory() as folder:
+    missing = ms.VideoCapture(Path(folder) / "missing.mkv")
+    assert not missing.isOpened() and missing.last_error
+    print(missing.last_error)
+~~~
+
+process_video.process requires fresh output names on filesystems with hard-link support. It stages each file in its destination directory. The video name appears only after successful encoding and publication of any requested sidecar. If the video path is taken during encoding, the competing file is left intact and the new sidecar is rolled back. This is not a crash-atomic two-file transaction. After a hard kill, inspect orphaned staging directories or a sidecar without its video. A requested frame limit is a successful stop.
+
+## Raster area and polygon area
+
+The number of foreground samples differs from the area inside their centerline contour. For a filled square with ten samples per side, the centers span nine units along each edge. A vertical line has ten samples but zero enclosed area.
+
+~~~python
+import numpy as np
+import maskstride as ms
+
+mask = np.zeros((16, 16), np.uint8)
+mask[2:12, 2:12] = 255
+curves, _ = ms.findContours(mask)
+assert ms.countNonZero(mask) == 100
+assert tuple(ms.boundingRect(mask)) == (2, 2, 10, 10)
+assert ms.contourArea(curves[0]) == 81
+assert ms.arcLength(curves[0], True) == 36
+
+mask[:, 3:] = 0
+line, _ = ms.findContours(mask)
+assert ms.countNonZero(mask) == 10
+assert ms.contourArea(line[0]) == 0
+~~~
