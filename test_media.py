@@ -84,6 +84,28 @@ class Media(unittest.TestCase):
                     process_video.process(cap, path, **opts)
         self.assertFalse(path.exists())
 
+    def test_crossing_tracks(self):
+        source, out = self.folder / "lines.mkv", self.folder / "out.mkv"
+        log = self.folder / "events.jsonl"
+        with ms.VideoWriter(source, "FFV1", 12, (64, 64)) as writer:
+            for i in range(13):
+                frame = np.zeros((64, 64, 3), np.uint8)
+                if i != 6:
+                    frame[4:15, 14+2*i:27+2*i] = 255
+                frame[24:35, 38-2*i:51-2*i] = 255
+                frame[44:55, 26:39] = 255
+                writer.write(frame)
+        with ms.VideoCapture(source) as cap:
+            result = process_video.process(cap, out, threshold=127, codec="FFV1", tracks=log,
+                                           line=(32, 0, 32, 63), verify_output=True)
+        self.assertEqual(result["crossings"], {"positive": 1, "negative": 1})
+        rows = [json.loads(r) for r in log.read_text().splitlines()]
+        hits = [r for r in rows if "crossing" in r]
+        self.assertEqual(len({r["id"] for r in hits}), 2)
+        self.assertTrue(all(r["frame"] == 7 and r["crossing"]["previous_frame"] == 5 for r in hits))
+        with self.assertRaises(ValueError):
+            process_video.CrossingCounter((0, 0, 0, 0))
+
     def test_track_motion_across_a_missing_frame(self):
         source = self.folder / "source.mkv"
         path = self.folder / "out.mkv"
