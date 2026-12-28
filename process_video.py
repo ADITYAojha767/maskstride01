@@ -12,8 +12,14 @@ import maskstride as ms
 
 def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v", fps=None,
             threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1, expected_frames=None,
-            verify_output=False, coverage=None, max_bad_run=0):
+            verify_output=False, coverage=None, max_bad_run=0, roi=None):
     """Stream to private staging paths and publish only fully flushed outputs."""
+    if roi is not None:
+        if (not isinstance(roi, (tuple, list)) or len(roi) != 4
+                or any(type(x) is not int or x < 0 for x in roi)
+                or not roi[2] or not roi[3]):
+            raise ValueError("Expected a nonnegative ROI origin and positive width and height")
+        roi = tuple(roi)
     if coverage is not None:
         if (mode == "gray" or not isinstance(coverage, (tuple, list)) or len(coverage) != 2
                 or not all(type(v) in (int, float) and 0 <= v <= 1 for v in coverage)
@@ -44,7 +50,7 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
         summary, shape = _encode(cap, video, mode=mode, min_area=min_area, limit=limit, codec=codec, fps=fps,
                           threshold=threshold, tracks=events, min_iou=min_iou,
                           max_missed=max_missed, min_pixels=min_pixels,
-                          coverage=coverage, max_bad_run=max_bad_run)
+                          coverage=coverage, max_bad_run=max_bad_run, roi=roi)
         if expected_frames is not None and summary["frames"] != expected_frames:
             raise ValueError(f"Expected {expected_frames} frames, decoded {summary['frames']}")
         if verify_output:
@@ -69,7 +75,7 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
 
 
 def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks,
-            min_iou, max_missed, min_pixels, coverage, max_bad_run):
+            min_iou, max_missed, min_pixels, coverage, max_bad_run, roi):
     """Write silent constant-frame-rate output. Memory use is bounded by frame size.
 
     threshold is a fixed cutoff in [0, 255] for every frame. None picks one per frame with Otsu.
@@ -100,6 +106,11 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
         raise FileExistsError(path)
     with ExitStack() as closing:
         for frame in cap:
+            if roi is not None:
+                x, y, width, height = roi
+                if x+width > frame.shape[1] or y+height > frame.shape[0]:
+                    raise ValueError(f"ROI outside image at frame {count+1}")
+                frame = frame[y:y+height, x:x+width].copy()
             if not count:
                 h, w = frame.shape[:2]
                 if tracker:
@@ -147,6 +158,9 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
     if coverage is not None:
         summary["coverage"] = dict(minimum=smallest, maximum=largest,
                                    outside=outside, longest_run=longest)
+    if roi is not None:
+        summary["roi"] = list(roi)
+        summary["coordinates"] = "crop"
     return summary, (h, w)
 
 
@@ -192,6 +206,8 @@ def main():
     parser.add_argument("--coverage", type=float, nargs=2, metavar=("MIN", "MAX"),
                         help="Allowed foreground fraction after opening, inclusive")
     parser.add_argument("--max-bad-run", type=int, default=0, help="Consecutive out-of-range frames allowed")
+    parser.add_argument("--roi", type=int, nargs=4, metavar=("X", "Y", "WIDTH", "HEIGHT"),
+                        help="Crop each frame before processing. Track coordinates start at the crop origin.")
     args = parser.parse_args()
     if args.expected_frames is not None and (args.expected_frames < 1 or
             (args.limit is not None and args.limit < args.expected_frames)):
@@ -219,7 +235,7 @@ def main():
                                  threshold=args.threshold, tracks=args.tracks, min_iou=args.min_iou,
                                  max_missed=args.max_missed, min_pixels=args.min_pixels,
                                  expected_frames=args.expected_frames, verify_output=args.verify_output,
-                                 coverage=args.coverage, max_bad_run=args.max_bad_run)))
+                                 coverage=args.coverage, max_bad_run=args.max_bad_run, roi=args.roi)))
 
 
 if __name__ == "__main__":
