@@ -4,6 +4,18 @@
 
 **Maskstride 0.3.0** is a computer vision library written in Blood. Open a camera or video, segment a frame, trace outlines and holes, and compare batches of masks with IoU or Dice. Try the [interactive lab](https://maskstride.vercel.app/#vision) with a local video. The browser processes the frames on your device.
 
+## Measure objects and trace outlines in grayscale image files
+
+Load a binary PGM image and export a foreground count, bounding box, component count and per-contour geometry. Use an explicit threshold for repeatable comparisons or let Otsu choose it.
+
+~~~sh
+node tools/objects.mjs examples/input.pgm 127
+~~~
+
+Run from the repository root with Node.js 22 or newer. The result goes to standard output. Redirect it to a new file to use it in another tool. The command accepts regular files up to 64 MiB. Provide one P5 image with maxval 255, at most 4,194,304 pixels and up to 20,000 foreground components. The optional cutoff is auto or 0–255. External contour areas are geometric areas and may differ from the number of foreground pixels.
+
+Import the named function `run` from `./tools/objects.mjs` for programmatic use. See [the workflow tests](tests/workflow.mjs) for input and output examples.
+
 ## Install
 
 Use a **64-bit x86-64-v3 CPU** with AVX2 and **CPython 3.11 or newer** for the native packages. We recommend Python 3.12+ for current camera enumeration support. The Linux build was tested on Ubuntu 24.04. For JavaScript, use a WebAssembly SIMD runtime such as Node.js 18+.
