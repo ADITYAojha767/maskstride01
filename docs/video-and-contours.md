@@ -106,6 +106,29 @@ with TemporaryDirectory() as folder:
 
 process_video.process requires fresh output names on filesystems with hard-link support. It stages each file in its destination directory. The video name appears only after successful encoding and publication of any requested sidecar. If the video path is taken during encoding, the competing file is left intact and the new sidecar is rolled back. This is not a crash-atomic two-file transaction. After a hard kill, inspect orphaned staging directories or a sidecar without its video. A requested frame limit is a successful stop.
 
+### Verify a recording before publishing
+
+Use `--pattern`, `FFV1`, and a fresh `.mkv` path to test both pre-publish checks without a camera:
+
+~~~sh
+python process_video.py --pattern --limit 4 --codec FFV1 --output demo.mkv --expected-frames 4 --verify-output
+~~~
+
+- `--expected-frames` checks the processed segment count (including any `--limit`). It catches a short or truncated input—such as silent early EOF—before either staged output is published. It does not catch dropped frames replaced by duplicates.
+- `--verify-output` re-decodes the staged file after the encoder closes to check frame dimensions, frame count, and playback rate (0.1 percent relative tolerance). It catches encoding or output-stream mismatches at the cost of a second sequential decode.
+
+To see a failing count check leave no destination file behind, pass a mismatched `--expected-frames` value with a fresh output path:
+
+~~~sh
+python process_video.py --pattern --limit 4 --codec FFV1 --output demo-fail.mkv --expected-frames 5 --verify-output
+~~~
+
+Remove the temporary output when finished:
+
+~~~sh
+rm -f demo.mkv
+~~~
+
 ## Raster area and polygon area
 
 The number of foreground samples differs from the area inside their centerline contour. For a filled square with ten samples per side, the centers span nine units along each edge. A vertical line has ten samples but zero enclosed area.
