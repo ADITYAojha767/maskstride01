@@ -172,6 +172,25 @@ class Media(unittest.TestCase):
             process_video.process(cap, video, fps=12, codec="FFV1", tracks=events)
         self.assertEqual(list(self.folder.iterdir()), [])
 
+    def test_empty_source_raises_and_writes_no_output(self):
+        video, events = self.folder / "empty.mkv", self.folder / "events.jsonl"
+
+        class Empty:
+            def isOpened(self):
+                return True
+
+            def get(self, prop):
+                return 12.0 if prop == ms.CAP_PROP_FPS else 0.0
+
+            def __iter__(self):
+                return iter(())
+
+        with self.assertRaisesRegex(ValueError, "The source did not produce a frame"):
+            process_video.process(Empty(), video, codec="FFV1", tracks=events)
+        self.assertFalse(video.exists())
+        self.assertFalse(events.exists())
+        self.assertEqual(list(self.folder.iterdir()), [])
+
     def test_competing_destination_preserved(self):
         video, events = self.folder / "capture.mkv", self.folder / "events.jsonl"
         import os
