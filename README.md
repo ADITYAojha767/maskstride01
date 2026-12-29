@@ -4,6 +4,9 @@
 
 **Maskstride 0.3.0** is a computer vision library written in Blood. Open a camera or video, segment a frame, trace outlines and holes, and compare batches of masks with IoU or Dice. Try the [interactive lab](https://maskstride.vercel.app/#vision) with a local video. The browser processes the frames on your device.
 
+**Try it offline** · [Count bright objects in a tiny image](examples/first-run.mjs) · [Find an open starter task](https://github.com/Bloodstride-Labs/maskstride/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee+-linked%3Apr+label%3A%22good+first+issue%22)
+
+Generate a grayscale image in memory and separate foreground regions without a camera. From this checkout with Node.js 22+, run `node examples/first-run.mjs`. Expect `2 objects, 8 pixels`.
 
 **[Open the workbench · Measure objects in a photo](https://maskstride.vercel.app/workbench/)**
 

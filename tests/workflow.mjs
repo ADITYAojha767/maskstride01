@@ -43,3 +43,6 @@ const events=await track([file,file],{cutoff:127})
 assert.deepEqual(events.map(e=>e.event),['birth','birth','match','match','exit','exit'])
 assert.equal(events[2].area,4)
 console.log('Components, connectivity, holes and PGM trajectory checks passed')
+
+// Keep the README example executable from a fresh checkout.
+await import('../examples/first-run.mjs')
