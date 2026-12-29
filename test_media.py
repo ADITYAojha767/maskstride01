@@ -99,6 +99,67 @@ class Media(unittest.TestCase):
         with self.assertRaises(ValueError):
             process_video.CrossingCounter((1, 0, 1, 9), dead_band=float("nan"))
 
+    def test_dwell_geometry(self):
+        polygon = [(0, 0), (8, 0), (8, 8), (4, 4), (0, 8)]
+        for points in (polygon, polygon[::-1]):
+            counter = process_video.DwellCounter(points, 2.5)
+            for p in [(2, 2), (0, 8), (6, 6), (4, 4)]:
+                self.assertTrue(counter.contains(p))
+            for p in [(4, 6), (-1, 0), (9, 2)]:
+                self.assertFalse(counter.contains(p))
+            row = dict(id=1, frame=3, centroid=(4, 4), event="birth")
+            self.assertEqual(counter.observe(row), {"frames": 1, "seconds": .4})
+            with self.assertRaises(ValueError):
+                counter.observe(row)
+            counter.observe(dict(id=1, event="exit"))
+            self.assertFalse(counter.active)
+        for bad in [[], polygon + [polygon[0]], [(0, 0), (1, 1), (2, 2)],
+                    [(0, 0), (4, 0), (2, 0), (2, 5)],
+                    [(0, 0), (2, 2), (0, 2), (2, 0)],
+                    [(0, 0), (5, 0), (5, 5), (3, 0), (0, 5)]]:
+            with self.assertRaises(ValueError):
+                process_video.DwellCounter(bad, 10)
+        for fps in (None, 0, True, float("inf"), float("nan")):
+            with self.assertRaises(ValueError):
+                process_video.DwellCounter(polygon, fps)
+
+    def test_dwell_observations_and_expiry(self):
+        class Frames:
+            def isOpened(self):
+                return True
+
+            def __iter__(self):
+                for x in (10, 12, 14, 14, None, 14, None, None, 14):
+                    image = np.zeros((32, 32, 3), np.uint8)
+                    if x is not None:
+                        image[10:19, x-4:x+5] = 255
+                    yield image
+
+        polygon = [(12, 0), (20, 0), (20, 30), (12, 30)]
+        options = dict(mode="mask", codec="FFV1", fps=4, threshold=127, verify_output=True)
+        with self.assertRaises(ValueError):
+            process_video.process(Frames(), self.folder / "bad.mkv", dwell_polygon=polygon, **options)
+        self.assertEqual(list(self.folder.iterdir()), [])
+        def run(name, **extra):
+            log = self.folder / (name + ".jsonl")
+            summary = process_video.process(Frames(), self.folder / (name + ".mkv"),
+                                            tracks=log, **options, **extra)
+            return summary, [json.loads(row) for row in log.read_text().splitlines()]
+
+        summary, events = run("zone", dwell_polygon=polygon)
+        self.assertEqual(summary["dwell"], {"track_frames": 5, "track_seconds": 1.25})
+        exits = [e for e in events if e["event"] == "exit"]
+        self.assertEqual([e["dwell"]["frames"] for e in exits], [4, 1])
+        self.assertEqual([e["dwell"]["seconds"] for e in exits], [1, .25])
+        self.assertNotEqual(exits[0]["id"], exits[1]["id"])
+        self.assertEqual(events[0]["dwell"]["frames"], 0)
+        self.assertEqual(events[1]["dwell"]["frames"], 1)
+        old, plain = run("plain")
+        self.assertNotIn("dwell", old)
+        for row in events:
+            del row["dwell"]
+        self.assertEqual(plain, events)
+
     def test_crossing_tracks(self):
         source, out = self.folder / "lines.mkv", self.folder / "out.mkv"
         log = self.folder / "events.jsonl"

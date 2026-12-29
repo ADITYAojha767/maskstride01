@@ -275,3 +275,7 @@ Pass two different points in frame coordinates, or crop coordinates with ROI. Th
 ## Count a finite gate and suppress centroid jitter
 
 Add `--line 320 80 320 280 --segment --dead-band 3` to a command with tracking enabled. A crossing must intersect the finite segment, including either endpoint. Centroids at most three pixels from the supporting line are ignored until the track leaves that band. The measurement uses straight-line interpolation between successive off-band observations. Lost frames can therefore hide a turn. Exiting a track clears its history. Use segment=True and dead_band=3 in process or CrossingCounter. Omitting both options preserves infinite-line behavior.
+
+## Measure time inside a polygon
+
+Use [zone dwell tracking](docs/video-and-contours.md#measure-time-inside-a-zone) to report cumulative observed frames and seconds per object. Supply a simple polygon, explicit frame rate and tracking output. Missed detections add no time.

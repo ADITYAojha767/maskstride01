@@ -127,3 +127,13 @@ line, _ = ms.findContours(mask)
 assert ms.countNonZero(mask) == 10
 assert ms.contourArea(line[0]) == 0
 ~~~
+
+## Measure time inside a zone
+
+~~~sh
+python process_video.py --pattern --limit 60 --fps 30 --mode mask --codec FFV1 --tracks zone.jsonl --output zone.mkv --dwell-polygon 0 0 320 0 320 359 0 359 --verify-output
+~~~
+
+Pass 3–256 distinct integer vertices in perimeter order. The last edge closes automatically. Self-intersections, repeated vertices and backtracking edges are rejected. Coordinates use the cropped image when an ROI is active. In Python pass a list of (x, y) pairs as dwell_polygon, plus tracks and fps.
+
+The centroid counts on the boundary. Each observed frame inside adds 1/fps seconds. No time is inferred for missed frames. An exit reports the final cumulative dwell and releases that ID. Read the exit event to get the total for one track. The summary adds track-seconds across all objects, so simultaneous visits can exceed the video duration. This uses the supplied constant playback rate and does not estimate wall time for variable-rate recordings. Omit the polygon to keep the original event schema.
