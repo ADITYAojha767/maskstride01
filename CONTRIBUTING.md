@@ -1,5 +1,7 @@
 # Contributing
 
+**Coding agents must read [AGENTS.md](AGENTS.md) before making changes or opening a pull request.**
+
 Please open a focused issue for a new kernel or an API change. For incorrect results, include a minimal array example, expected scores, actual scores, OS, CPU and Blood version. Leave private images and customer data out of reports.
 
 Build with Blood 0.0.25 and run `python build.py`, `python -m unittest -v` and `node verify_wasm.js`. Keep mask processing in Blood. Changes to the native core should include a regression test in `native/lib_tests.blood` and regenerate the WebAssembly file as described in the README.
@@ -10,4 +12,4 @@ Use [the project briefs](https://github.com/Bloodstride-Labs/.github/blob/main/P
 
 ## Pull request requirements
 
-Use the [PR template](.github/pull_request_template.md) and include verification results. All authors except harshitgupta31415 must declare AI use. If assisted, list the model names on a separate `Model:` line, describe their role and explain how you checked the result. Read the [submission rules](AGENTS.md#pull-requests).
+Use the [PR template](.github/pull_request_template.md) and include verification results. All authors except harshitgupta31415 must declare AI use. If assisted, list the model names on a separate `Model:` line, describe their role and explain how you checked the result.
