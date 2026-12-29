@@ -10,6 +10,77 @@ from pathlib import Path
 import maskstride as ms
 
 
+def _orientation(a, b, c):
+    return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
+
+
+def _between(a, b, p):
+    return (min(a[0], b[0]) <= p[0] <= max(a[0], b[0])
+            and min(a[1], b[1]) <= p[1] <= max(a[1], b[1]))
+
+
+def _intersects(a, b, c, d):
+    ab1, ab2 = _orientation(a, b, c), _orientation(a, b, d)
+    cd1, cd2 = _orientation(c, d, a), _orientation(c, d, b)
+    return ((ab1 * ab2 < 0 and cd1 * cd2 < 0)
+            or (ab1 == 0 and _between(a, b, c)) or (ab2 == 0 and _between(a, b, d))
+            or (cd1 == 0 and _between(c, d, a)) or (cd2 == 0 and _between(c, d, b)))
+
+
+class DwellCounter:
+    """Track observed frames only. Boundary centroids count as inside."""
+
+    def __init__(self, polygon, fps):
+        if type(fps) not in (int, float) or not 0 < fps < math.inf:
+            raise ValueError("Dwell requires an explicit positive frame rate")
+        if (not isinstance(polygon, (list, tuple)) or not 3 <= len(polygon) <= 256
+                or any(not isinstance(p, (list, tuple)) or len(p) != 2
+                       or any(type(v) is not int or abs(v) > 2147483647 for v in p)
+                       for p in polygon)):
+            raise ValueError("Use 3 to 256 integer coordinate pairs")
+        points = [tuple(p) for p in polygon]
+        if len(set(points)) != len(points):
+            raise ValueError("Use distinct vertices without repeating the first")
+        self.edges = list(zip(points, points[1:] + points[:1]))
+        for i, (a, b) in enumerate(self.edges):
+            previous = points[i-1]
+            if _orientation(previous, a, b) == 0 and not _between(previous, b, a):
+                raise ValueError("Polygon edges double back")
+            for j in range(i+2, len(points)):
+                if i == 0 and j == len(points)-1:
+                    continue
+                if _intersects(a, b, *self.edges[j]):
+                    raise ValueError("Polygon must be simple")
+        self.fps = fps
+        self.active = {}
+        self.observed = 0
+
+    def contains(self, point):
+        inside = False
+        for a, b in self.edges:
+            cross = _orientation(a, b, point)
+            if cross == 0 and _between(a, b, point):
+                return True
+            if (a[1] > point[1]) != (b[1] > point[1]) and (cross > 0) == (b[1] > a[1]):
+                inside = not inside
+        return inside
+
+    def observe(self, event):
+        key = event["id"]
+        prior, frames = self.active.get(key, (-1, 0))
+        if event["event"] == "exit":
+            self.active.pop(key, None)
+        else:
+            frame = event["frame"]
+            if frame <= prior:
+                raise ValueError("Track frames must increase")
+            if self.contains(event["centroid"]):
+                frames += 1
+                self.observed += 1
+            self.active[key] = (frame, frames)
+        return {"frames": frames, "seconds": frames / self.fps}
+
+
 class CrossingCounter:
     """Count changes of side relative to an oriented infinite line in image space."""
 
@@ -58,8 +129,12 @@ class CrossingCounter:
 
 def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v", fps=None,
             threshold=None, tracks=None, min_iou=0.25, max_missed=1, min_pixels=1, expected_frames=None,
-            verify_output=False, coverage=None, max_bad_run=0, roi=None, line=None, segment=False, dead_band=0):
+            verify_output=False, coverage=None, max_bad_run=0, roi=None, line=None, segment=False, dead_band=0,
+            dwell_polygon=None):
     """Stream to private staging paths and publish only fully flushed outputs."""
+    if dwell_polygon is not None and tracks is None:
+        raise ValueError("Dwell requires a tracking output")
+    dwell = DwellCounter(dwell_polygon, fps) if dwell_polygon is not None else None
     if line is not None and tracks is None:
         raise ValueError("Line crossings require a tracking output")
     if line is None and (segment or dead_band):
@@ -101,7 +176,7 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
         summary, shape = _encode(cap, video, mode=mode, min_area=min_area, limit=limit, codec=codec, fps=fps,
                           threshold=threshold, tracks=events, min_iou=min_iou,
                           max_missed=max_missed, min_pixels=min_pixels,
-                          coverage=coverage, max_bad_run=max_bad_run, roi=roi, crossings=crossings)
+                          coverage=coverage, max_bad_run=max_bad_run, roi=roi, crossings=crossings, dwell=dwell)
         if expected_frames is not None and summary["frames"] != expected_frames:
             raise ValueError(f"Expected {expected_frames} frames, decoded {summary['frames']}")
         if verify_output:
@@ -126,7 +201,7 @@ def process(cap, output, *, mode="outline", min_area=16, limit=None, codec="mp4v
 
 
 def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks,
-            min_iou, max_missed, min_pixels, coverage, max_bad_run, roi, crossings):
+            min_iou, max_missed, min_pixels, coverage, max_bad_run, roi, crossings, dwell):
     """Write silent constant-frame-rate output. Memory use is bounded by frame size.
 
     threshold is a fixed cutoff in [0, 255] for every frame. None picks one per frame with Otsu.
@@ -194,6 +269,8 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
                             crossing = crossings.observe(event)
                             if crossing:
                                 event["crossing"] = crossing
+                        if dwell is not None:
+                            event["dwell"] = dwell.observe(event)
                         print(json.dumps(event, allow_nan=False), file=stream)
                 if mode == "outline":
                     curves, _ = ms.findContours(result, ms.RETR_EXTERNAL, ms.CHAIN_APPROX_SIMPLE)
@@ -206,6 +283,8 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
                 break
         if count and tracker:
             for event in tracker.finish():
+                if dwell is not None:
+                    event["dwell"] = dwell.observe(event)
                 print(json.dumps(event, allow_nan=False), file=stream)
     if count == 0:
         raise ValueError("The source did not produce a frame")
@@ -221,6 +300,8 @@ def _encode(cap, output, *, mode, min_area, limit, codec, fps, threshold, tracks
         summary["line"] = list(crossings.line)
         if crossings.segment or crossings.dead_band:
             summary.update(segment=crossings.segment, dead_band=crossings.dead_band)
+    if dwell is not None:
+        summary["dwell"] = {"track_frames": dwell.observed, "track_seconds": dwell.observed / dwell.fps}
     return summary, (h, w)
 
 
@@ -272,7 +353,18 @@ def main():
                         help="Count track crossings of an oriented infinite line. Requires --tracks.")
     parser.add_argument("--segment", action="store_true", help="Count crossings only between the line endpoints")
     parser.add_argument("--dead-band", type=float, default=0, help="Ignore centroids this many pixels from the line")
+    parser.add_argument("--dwell-polygon", type=int, nargs="+", metavar="COORD",
+                        help="Alternating pixel x y vertices. Requires --fps and --tracks.")
     args = parser.parse_args()
+    polygon = None
+    if args.dwell_polygon is not None:
+        if args.tracks is None or args.fps is None or len(args.dwell_polygon) % 2:
+            parser.error("--dwell-polygon requires complete x y pairs, --tracks and --fps")
+        polygon = list(zip(args.dwell_polygon[::2], args.dwell_polygon[1::2]))
+        try:
+            DwellCounter(polygon, args.fps)
+        except ValueError as error:
+            parser.error(str(error))
     if args.line is not None and args.tracks is None:
         parser.error("--line requires --tracks")
     if args.expected_frames is not None and (args.expected_frames < 1 or
@@ -302,7 +394,7 @@ def main():
                                  max_missed=args.max_missed, min_pixels=args.min_pixels,
                                  expected_frames=args.expected_frames, verify_output=args.verify_output,
                                  coverage=args.coverage, max_bad_run=args.max_bad_run, roi=args.roi, line=args.line,
-                                 segment=args.segment, dead_band=args.dead_band)))
+                                 segment=args.segment, dead_band=args.dead_band, dwell_polygon=polygon)))
 
 
 if __name__ == "__main__":
