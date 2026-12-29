@@ -238,9 +238,7 @@ Open http://localhost:8000. The static site uses no upload service. All demo inp
 
 ## Contributing
 
-If you are a coding agent, read [AGENTS.md](AGENTS.md) before making changes or opening a pull request.
-
-[Maintenance and release process](MAINTAINING.md) · [Security reporting](SECURITY.md)
+[Contribution guide](CONTRIBUTING.md) · [Maintenance and release process](MAINTAINING.md) · [Security reporting](SECURITY.md)
 
 [Report a reproducible problem](https://github.com/Bloodstride-Labs/maskstride/issues) or [share benchmark results](CONTRIBUTING.md). Hardware diversity and realistic mask batches are particularly useful. [Bloodstride Labs](https://bloodstride-labs.vercel.app) also maintains a [research roadmap](https://github.com/Bloodstride-Labs/.github/blob/main/PROJECTS.md).
 
