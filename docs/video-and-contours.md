@@ -108,7 +108,7 @@ process_video.process requires fresh output names on filesystems with hard-link 
 
 ### Verify a recording before publishing
 
-Use `--pattern`, `FFV1`, and a fresh `.mkv` path to test both pre-publish checks without a camera:
+Run both commands in a scratch directory using fresh output names. The first creates a four-frame FFV1 recording from a generated pattern without opening a camera. Its JSON result includes `"frames": 4` and `"verified": true`.
 
 ~~~sh
 python process_video.py --pattern --limit 4 --codec FFV1 --output demo.mkv --expected-frames 4 --verify-output
@@ -117,16 +117,16 @@ python process_video.py --pattern --limit 4 --codec FFV1 --output demo.mkv --exp
 - `--expected-frames` checks the processed segment count (including any `--limit`). It catches a short or truncated input—such as silent early EOF—before either staged output is published. It does not catch dropped frames replaced by duplicates.
 - `--verify-output` re-decodes the staged file after the encoder closes to check frame dimensions, frame count, and playback rate (0.1 percent relative tolerance). It catches encoding or output-stream mismatches at the cost of a second sequential decode.
 
-To see a failing count check leave no destination file behind, pass a mismatched `--expected-frames` value with a fresh output path:
+The second command processes four frames while expecting three. Set the expected count below the limit here. A count above the limit fails argument validation before processing starts.
 
 ~~~sh
-python process_video.py --pattern --limit 4 --codec FFV1 --output demo-fail.mkv --expected-frames 5 --verify-output
+python process_video.py --pattern --limit 4 --codec FFV1 --output demo-fail.mkv --expected-frames 3 --verify-output
 ~~~
 
-Remove the temporary output when finished:
+This command exits with an error containing `Expected 3 frames, decoded 4`. The staged video is discarded and `demo-fail.mkv` remains absent. The successful recording is still available. Check both outcomes before removing it.
 
 ~~~sh
-rm -f demo.mkv
+python -c "from pathlib import Path; assert not Path('demo-fail.mkv').exists(); Path('demo.mkv').unlink()"
 ~~~
 
 ## Raster area and polygon area
