@@ -128,6 +128,33 @@ assert ms.countNonZero(mask) == 10
 assert ms.contourArea(line[0]) == 0
 ~~~
 
+## Count directed crossings
+
+Use a deterministic, camera-free generated clip with a moving square that crosses a vertical line in both directions, writing tracks and line-crossing events to temporary paths:
+
+~~~sh
+python process_video.py --pattern --limit 60 --fps 30 --mode mask --codec FFV1 --tracks /tmp/crossings.jsonl --output /tmp/crossings.mkv --line 160 0 160 359 --verify-output
+~~~
+
+When `--roi X Y WIDTH HEIGHT` is active, frames are cropped before processing and all ROI, track, and `--line` coordinates are **crop-local** (origin `(0, 0)` is the top-left corner of the crop).
+
+Expected counts across the clip:
+
+- `positive` (left-to-right across the vertical line): `1`
+- `negative` (right-to-left across the vertical line): `1`
+
+Sample event written to `/tmp/crossings.jsonl`:
+
+~~~json
+{"type": "line_crossing", "track_id": 1, "frame": 18, "direction": "positive", "centroid": [162.0, 180.0]}
+~~~
+
+Remove the temporary files when finished:
+
+~~~sh
+rm -f /tmp/crossings.jsonl /tmp/crossings.mkv
+~~~
+
 ## Measure time inside a zone
 
 ~~~sh
